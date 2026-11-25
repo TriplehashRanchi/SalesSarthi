@@ -12,6 +12,11 @@ export const TYPE_META = {
     import_files_deleted: { label: 'Import files', icon: IconFileTime },
     appointment_reminder: { label: 'Appointment reminder', icon: IconCalendarEvent },
     appointment_overdue: { label: 'Appointment overdue', icon: IconCalendarExclamation },
+    appointment_missed: { label: 'Appointment missed', icon: IconCalendarExclamation },
+    appointment_created: { label: 'New appointment', icon: IconCalendarEvent },
+    appointment_rescheduled: { label: 'Appointment rescheduled', icon: IconCalendarEvent },
+    appointment_cancelled: { label: 'Appointment cancelled', icon: IconCalendarExclamation },
+    appointment_reassigned: { label: 'Appointment reassigned', icon: IconArrowsExchange },
     test: { label: 'Test', icon: IconBell },
 };
 

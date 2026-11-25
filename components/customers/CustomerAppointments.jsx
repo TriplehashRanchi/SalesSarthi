@@ -9,6 +9,7 @@ import {
 } from '@tabler/icons-react';
 import { authHeaders } from '@/utils/authHeaders';
 import { errorMessage } from './useCreateCustomer';
+import { MeetingFields, OverlapNotice, emptyMeeting, meetingOf, meetingBody, meetingLine } from './appointmentMeeting';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -48,13 +49,14 @@ const isFuture = (local) => {
 const STATE = {
   upcoming: { label: 'Upcoming', color: 'blue' },
   overdue: { label: 'Overdue', color: 'red' },
+  missed: { label: 'Missed', color: 'orange' },
   completed: { label: 'Completed', color: 'green' },
   cancelled: { label: 'Cancelled', color: 'gray' },
 };
-const FILTERS = ['upcoming', 'overdue', 'completed', 'cancelled', 'all'];
+const FILTERS = ['upcoming', 'overdue', 'missed', 'completed', 'cancelled', 'all'];
 
 const ACTION_LABEL = {
-  created: 'Booked', rescheduled: 'Rescheduled', cancelled: 'Cancelled', completed: 'Completed', reopened: 'Reopened',
+  created: 'Booked', rescheduled: 'Rescheduled', cancelled: 'Cancelled', completed: 'Completed', missed: 'Marked as missed', reopened: 'Reopened',
   reassigned: 'Given to another staff member', updated: 'Edited', deleted: 'Deleted',
 };
 
@@ -114,6 +116,10 @@ const outcomeBody = (o) => ({
 // booking, reschedule, cancel, complete (outcome + next follow-up), staff assignment and history.
 // isAdmin: can give an appointment to any team member. addSignal: change it to open "Add appointment".
 // onChange: after anything is saved (e.g. to refresh the profile overview).
+// "Me" in the staff list: the admin keeps the appointment (it has no staff member).
+const SELF = 'self';
+const staffId = (v) => (v && v !== SELF ? Number(v) : null);
+
 export default function CustomerAppointments({ customer, isAdmin = false, addSignal = 0, onChange, hideTitle = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -154,8 +160,8 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
   const open = (kind, appt = null) => {
     setFormError('');
     setHistory(null);
-    if (kind === 'add') setForm({ date: '', purpose: '', notes: '', user_id: '', past: false, outcome: null });
-    if (kind === 'edit') setForm({ purpose: appt.appointment_type || '', notes: appt.notes || '', user_id: appt.user_id ? String(appt.user_id) : '' });
+    if (kind === 'add') setForm({ date: '', purpose: '', notes: '', user_id: '', past: false, outcome: null, ...emptyMeeting() });
+    if (kind === 'edit') setForm({ purpose: appt.appointment_type || '', notes: appt.notes || '', user_id: appt.user_id ? String(appt.user_id) : SELF, ...meetingOf(appt) });
     if (kind === 'reschedule') setForm({ date: '', reason: '' });
     if (kind === 'cancel') setForm({ reason: '' });
     if (kind === 'complete') setForm({ outcome: appt?.outcome || null, outcome_notes: appt?.outcome_notes || '', withNext: false });
@@ -210,14 +216,15 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
         appointment_date: toIso(form.date),
         appointment_type: form.purpose.trim(),
         notes: form.notes,
-        ...(isAdmin && form.user_id ? { user_id: Number(form.user_id) } : {}),
+        ...meetingBody(form),
+        ...(isAdmin && form.user_id ? { user_id: staffId(form.user_id) } : {}),
         ...(form.past ? { status: 'Completed', ...outcomeBody(form) } : {}),
       };
       return run((headers) => axios.post(url, body, { headers }), form.past ? 'Meeting recorded' : 'Appointment booked');
     }
     if (kind === 'edit') {
       if (!form.purpose.trim()) return setFormError('Please enter the purpose of the appointment.');
-      const body = { appointment_type: form.purpose.trim(), notes: form.notes, ...(isAdmin ? { user_id: form.user_id ? Number(form.user_id) : null } : {}) };
+      const body = { appointment_type: form.purpose.trim(), notes: form.notes, ...meetingBody(form), ...(isAdmin ? { user_id: staffId(form.user_id) } : {}) };
       return run((headers) => axios.put(`${url}/${appt.id}`, body, { headers }), 'Appointment updated');
     }
     if (kind === 'reschedule') {
@@ -240,8 +247,8 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
     return null;
   };
 
-  const counts = data?.counts || { upcoming: 0, overdue: 0, completed: 0, cancelled: 0, total: 0 };
-  const active = filter || (counts.overdue && !counts.upcoming ? 'overdue' : 'upcoming');
+  const counts = data?.counts || { upcoming: 0, overdue: 0, missed: 0, completed: 0, cancelled: 0, total: 0 };
+  const active = filter || ((counts.overdue || counts.missed) && !counts.upcoming ? (counts.overdue ? 'overdue' : 'missed') : 'upcoming');
   const list = (data?.appointments || []).filter((a) => active === 'all' || a.state === active);
   // Upcoming soonest first; the rest newest first.
   if (active === 'upcoming') list.sort((a, b) => new Date(a.appointment_date) - new Date(b.appointment_date));
@@ -251,8 +258,14 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
     const value = valueOf(v);
     setForm((f) => ({ ...f, [k]: value }));
   };
-  const staffData = [{ value: '', label: isAdmin ? "Customer's staff member (default)" : 'Me' }, ...staff.map((s) => ({ value: String(s.id), label: s.username }))];
   const k = modal?.kind;
+  // Admin: the customer's own staff member (new appointments only), the admin themself, or anyone in the team.
+  const staffData = [
+    ...(k === 'edit' ? [] : [{ value: '', label: "Customer's staff member (default)" }]),
+    { value: SELF, label: 'Me (I will handle it myself)' },
+    ...staff.map((s) => ({ value: String(s.id), label: s.username })),
+  ];
+  const noStaff = isAdmin ? 'Me' : 'Admin';
 
   return (
     <div className="mt-6">
@@ -310,8 +323,9 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
                         {(a.state === 'upcoming' || a.state === 'overdue') && <span className="text-xs text-gray-500">· {rel(a.appointment_date)}</span>}
                       </div>
                       <div className="mt-0.5 flex items-center gap-1 text-xs text-gray-500">
-                        <IconUser size={12} className="shrink-0" /> {a.staff_name || 'No staff member'}
+                        <IconUser size={12} className="shrink-0" /> {a.staff_name || noStaff}
                       </div>
+                      {meetingLine(a) && <div className="mt-0.5 break-words text-xs text-gray-500">{meetingLine(a)}</div>}
                     </div>
                     <Menu withinPortal position="bottom-end" shadow="md">
                       <Menu.Target>
@@ -321,8 +335,8 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
                         {a.state !== 'cancelled' && a.state !== 'completed' && <Menu.Item icon={<IconPencil size={14} />} onClick={() => open('edit', a)}>Edit</Menu.Item>}
                         {a.state === 'completed' && <Menu.Item icon={<IconPencil size={14} />} onClick={() => open('complete', a)}>Edit outcome</Menu.Item>}
                         <Menu.Item icon={<IconHistory size={14} />} onClick={() => open('history', a)}>History</Menu.Item>
-                        <Menu.Divider />
-                        <Menu.Item color="red" icon={<IconTrash size={14} />} onClick={() => open('delete', a)}>Delete</Menu.Item>
+                        {isAdmin && <Menu.Divider />}
+                        {isAdmin && <Menu.Item color="red" icon={<IconTrash size={14} />} onClick={() => open('delete', a)}>Delete</Menu.Item>}
                       </Menu.Dropdown>
                     </Menu>
                   </div>
@@ -348,6 +362,13 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
                         <Button size="xs" variant="subtle" color="gray" leftIcon={<IconX size={14} />} onClick={() => open('cancel', a)}>Cancel</Button>
                       </>
                     )}
+                    {a.state === 'missed' && (
+                      <>
+                        <Button size="xs" color="green" variant="light" leftIcon={<IconCheck size={14} />} onClick={() => open('complete', a)}>It happened</Button>
+                        <Button size="xs" variant="light" leftIcon={<IconRefresh size={14} />} onClick={() => open('reschedule', a)}>Reschedule</Button>
+                        <Button size="xs" variant="subtle" color="gray" leftIcon={<IconX size={14} />} onClick={() => open('cancel', a)}>Cancel</Button>
+                      </>
+                    )}
                     {a.state === 'cancelled' && <Button size="xs" variant="light" leftIcon={<IconRefresh size={14} />} onClick={() => open('reschedule', a)}>Reopen with new time</Button>}
                   </div>
                 </div>
@@ -365,6 +386,16 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
           )}
           <Autocomplete label="Purpose" required data={PURPOSES} value={form.purpose || ''} onChange={set('purpose')} placeholder="e.g. Policy review" maxLength={50} withinPortal />
           {isAdmin && <Select label="Staff member" data={staffData} value={form.user_id ?? ''} onChange={(v) => setForm((f) => ({ ...f, user_id: v || '' }))} withinPortal className={k === 'edit' ? '' : 'sm:col-span-2'} />}
+          <MeetingFields value={form} onChange={(m) => setForm((f) => ({ ...f, ...m }))} />
+          {!form.past && (
+            <OverlapNotice
+              customerId={customer.id}
+              date={k === 'edit' ? toInput(modal?.appt?.appointment_date) : form.date}
+              duration={form.duration_min}
+              userId={isAdmin ? (form.user_id === SELF ? null : form.user_id ? Number(form.user_id) : undefined) : undefined}
+              excludeId={k === 'edit' ? modal?.appt?.id : undefined}
+            />
+          )}
           <Textarea label="Remarks" value={form.notes || ''} onChange={set('notes')} autosize minRows={2} className="sm:col-span-2" />
           {k === 'add' && (
             <Checkbox label="This meeting already happened (record its outcome)" checked={!!form.past} onChange={set('past')} className="sm:col-span-2" />
@@ -380,6 +411,7 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
           {modal?.appt && <Text size="sm" className="sm:col-span-2">Now: <b>{fmt(modal.appt.appointment_date)}</b></Text>}
           <TextInput label="New date & time" type="datetime-local" required min={nowInput()} value={form.date || ''} onChange={set('date')} />
           <TextInput label="Reason (optional)" value={form.reason || ''} onChange={set('reason')} maxLength={500} />
+          <OverlapNotice customerId={customer.id} date={form.date} duration={modal?.appt?.duration_min} userId={modal?.appt?.user_id ? Number(modal.appt.user_id) : null} excludeId={modal?.appt?.id} />
           <Text size="xs" color="dimmed" className="sm:col-span-2">Reminders will be sent again for the new time. The old time is kept in the history.</Text>
           {formError && <Text size="sm" color="red" className="sm:col-span-2">{formError}</Text>}
           <Buttons onCancel={() => setModal(null)} busy={busy} label={modal?.appt?.state === 'cancelled' ? 'Reopen' : 'Reschedule'} />
@@ -427,7 +459,7 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
                   <b>{ACTION_LABEL[h.action] || h.action}</b>
                   {h.action === 'rescheduled' && <span className="break-words">{fmt(h.from_date)} → {fmt(h.to_date)}</span>}
                   {h.action === 'created' && h.to_date && <span>for {fmt(h.to_date)}</span>}
-                  {h.action === 'reassigned' && <span>{h.from_name || 'No staff member'} → {h.to_name || 'No staff member'}</span>}
+                  {h.action === 'reassigned' && <span>{h.from_name || noStaff} → {h.to_name || noStaff}</span>}
                 </div>
                 {h.details?.reason && <div className="text-xs text-gray-600">Reason: {h.details.reason}</div>}
                 {h.details?.outcome && <div className="text-xs text-gray-600">Outcome: {h.details.outcome}{h.details.outcome_notes ? ` · ${h.details.outcome_notes}` : ''}</div>}

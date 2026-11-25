@@ -7,8 +7,13 @@ import axios from 'axios';
 import sortBy from 'lodash/sortBy';
 import { Menu, Button, Badge, Text, Tabs, LoadingOverlay, Alert, ActionIcon, Avatar } from '@mantine/core';
 import { useRouter } from 'next/navigation';
-import { IconArrowLeft, IconPencil, IconAlertCircle, IconCalendarDue, IconCalendarCheck, IconCalendarCancel } from '@tabler/icons-react';
+import { IconArrowLeft, IconPencil, IconCalendarEvent, IconAlertCircle, IconCalendarDue, IconCalendarCheck, IconCalendarCancel } from '@tabler/icons-react';
 import AppointmentEditDrawer from './AppointmentEditDrawer';
+import AppointmentStats from '../Leadtable/AppointmentStats';
+import AppointmentFilterBar, { EMPTY_FILTERS, filterAppointments, tabForStatus } from '../Leadtable/AppointmentFilters';
+import AppointmentRescheduleModal from '../Leadtable/AppointmentRescheduleModal';
+import AppointmentCardMobile from '../Leadtable/AppointmentCardMobile';
+import { meetingLine } from '../customers/appointmentMeeting';
 import { getAuth } from 'firebase/auth';
 import { isFuture, isPast, parseISO, format, isValid } from 'date-fns';
 
@@ -64,6 +69,19 @@ const AppointmentTable = () => {
         fetchAppointments();
     }, []);
 
+    // --- Search and filters ---
+    const [filters, setFilters] = useState(EMPTY_FILTERS);
+    const visibleAppointments = useMemo(() => filterAppointments(allAppointments, filters), [allAppointments, filters]);
+    const changeFilters = (next) => {
+        // Picking a status takes you straight to the tab that holds it.
+        const tab = next.status !== filters.status ? tabForStatus(next.status) : null;
+        if (tab) setActiveTab(tab);
+        setFilters(next);
+        setUpcomingPage(1);
+        setCompletedPage(1);
+        setPastMissedPage(1);
+    };
+
     // --- Data Filtering and Sorting ---
     const filterAndSortData = (data, filterFn, sortStatus) => {
         if (!Array.isArray(data)) return [];
@@ -76,18 +94,18 @@ const AppointmentTable = () => {
     };
 
     const upcomingAppointments = useMemo(() =>
-        filterAndSortData(allAppointments, appt => (appt?.state ? appt.state === 'upcoming' : appt?.appointment_date && appt.status?.toLowerCase() === 'scheduled' && isFuture(parseISO(appt.appointment_date))), upcomingSortStatus),
-        [allAppointments, upcomingSortStatus]
+        filterAndSortData(visibleAppointments, appt => (appt?.state ? appt.state === 'upcoming' : appt?.appointment_date && appt.status?.toLowerCase() === 'scheduled' && isFuture(parseISO(appt.appointment_date))), upcomingSortStatus),
+        [visibleAppointments, upcomingSortStatus]
     );
 
     const completedAppointments = useMemo(() =>
-        filterAndSortData(allAppointments, appt => (appt?.state ? appt.state === 'completed' : appt?.status?.toLowerCase() === 'completed'), completedSortStatus),
-        [allAppointments, completedSortStatus]
+        filterAndSortData(visibleAppointments, appt => (appt?.state ? appt.state === 'completed' : appt?.status?.toLowerCase() === 'completed'), completedSortStatus),
+        [visibleAppointments, completedSortStatus]
     );
 
     const pastMissedAppointments = useMemo(() =>
-        filterAndSortData(allAppointments, appt => (appt?.state ? appt.state === 'overdue' || appt.state === 'cancelled' : appt?.appointment_date && appt.status?.toLowerCase() !== 'completed' && isPast(parseISO(appt.appointment_date))), pastMissedSortStatus),
-        [allAppointments, pastMissedSortStatus]
+        filterAndSortData(visibleAppointments, appt => (appt?.state ? appt.state === 'overdue' || appt.state === 'missed' || appt.state === 'cancelled' : appt?.appointment_date && appt.status?.toLowerCase() !== 'completed' && isPast(parseISO(appt.appointment_date))), pastMissedSortStatus),
+        [visibleAppointments, pastMissedSortStatus]
     );
 
     // --- Data Pagination for Desktop Table ---
@@ -102,6 +120,15 @@ const AppointmentTable = () => {
     const paginatedPastMissed = useMemo(() => paginateData(pastMissedAppointments, pastMissedPage, pastMissedPageSize), [pastMissedAppointments, pastMissedPage, pastMissedPageSize]);
 
     // --- Event Handlers ---
+    const [rescheduleFor, setRescheduleFor] = useState(null);
+    const canReschedule = (a) => String(a.status || '').toLowerCase() !== 'completed';
+    // Visible on the row itself, so nobody has to find it inside a menu.
+    const RescheduleButton = ({ appointment }) => canReschedule(appointment) ? (
+        <Button variant="light" color="orange" size="xs" radius="xl" leftIcon={<IconCalendarEvent size={14} />} onClick={() => setRescheduleFor(appointment)} className="shrink-0">
+            Reschedule
+        </Button>
+    ) : null;
+
     const handleManageAppointment = (appointment) => {
         setSelectedAppointment(appointment);
         setOpenDrawer(true);
@@ -120,10 +147,11 @@ const AppointmentTable = () => {
 
     // --- Helper Functions ---
     const formatDate = (dateString) => {
+        if (!dateString) return 'Date not set';
         try {
-            const parsedDate = parseISO(dateString);
-            return isValid(parsedDate) ? format(parsedDate, 'MMM dd, yyyy hh:mm a') : 'Invalid Date';
-        } catch { return 'Invalid Date Format'; }
+            const parsedDate = typeof dateString === 'string' ? parseISO(dateString.replace(' ', 'T')) : new Date(dateString);
+            return isValid(parsedDate) ? format(parsedDate, 'MMM dd, yyyy hh:mm a') : 'Date not set';
+        } catch { return 'Date not set'; }
     };
 
     const getStatusBadge = (status) => {
@@ -139,44 +167,40 @@ const AppointmentTable = () => {
 
     // --- Columns Definition ---
     const commonColumns = [
-        { accessor: 'appointment_date', title: 'Date & Time', render: (r) => <Text size="sm">{formatDate(r.appointment_date)}</Text>, sortable: true, width: 200 },
-        { accessor: 'appointment_type', title: 'Type', sortable: true, width: 150, render: (r) => <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700 dark:bg-gray-700 dark:text-gray-200">{r.appointment_type || '-'}</span> },
-        { accessor: 'status', title: 'Status', render: (r) => getStatusBadge(r.state === 'overdue' ? 'overdue' : r.status), sortable: true, width: 120 },
-        { accessor: 'notes', title: 'Notes', render: (r) => <Text truncate>{r.notes || '-'}</Text>, width: 'auto' },
-        { accessor: 'actions', title: 'Actions', textAlign: 'right', width: 100, render: (r) => (
-            <Menu withinPortal shadow="md" width={200} position="bottom-end">
-                <Menu.Target><ActionIcon variant="subtle" color="gray" aria-label="Manage appointment"><IconPencil size={18} /></ActionIcon></Menu.Target>
-                <Menu.Dropdown>
-                    <Menu.Item onClick={() => handleManageAppointment(r)} icon={<IconPencil size={14} />}>Manage Appointment</Menu.Item>
-                </Menu.Dropdown>
-            </Menu>
-        )},
-    ];
-
-    // --- Row for Mobile View ---
-    const AppointmentCard = ({ appointment }) => {
-        const when = formatDate(appointment.appointment_date);
-        const name = appointment.full_name || appointment.appointment_type || 'Appointment';
-        return (
-            <div className="flex items-start gap-3 border-b border-gray-200 py-3 last:border-b-0 dark:border-gray-700">
-                <Avatar color="blue" variant="light" radius="xl" size="lg">{name.trim().charAt(0).toUpperCase()}</Avatar>
-                <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                        <Text weight={500} lineClamp={1} className="dark:text-white">{name}</Text>
-                        {getStatusBadge(appointment.state === 'overdue' ? 'overdue' : appointment.status)}
-                    </div>
-                    <Text size="xs" color="dimmed">{appointment.full_name && appointment.appointment_type ? `${when} · ${appointment.appointment_type}` : when}</Text>
-                    {appointment.notes && <Text size="sm" lineClamp={2} mt={4} className="text-gray-600 dark:text-gray-300">{appointment.notes}</Text>}
-                </div>
+        { accessor: 'appointment_date', title: 'Date & Time', render: (r) => (<div><Text size="sm">{formatDate(r.appointment_date)}</Text>{meetingLine(r) && <Text size="xs" color="dimmed">{meetingLine(r)}</Text>}</div>), sortable: true, width: 180 },
+        { accessor: 'appointment_type', title: 'Type', sortable: true, width: 130, render: (r) => <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700 dark:bg-gray-700 dark:text-gray-200">{r.appointment_type || '-'}</span> },
+        { accessor: 'full_name', title: 'Customer', sortable: true, width: 190, render: (r) => (
+            <div className="flex items-center gap-2">
+                <Avatar color="blue" variant="light" radius="xl" size="sm">{(r.full_name || '?').trim().charAt(0).toUpperCase()}</Avatar>
+                <span className="font-medium">{r.full_name || 'N/A'}</span>
+            </div>
+        ) },
+        { accessor: 'status', title: 'Status', render: (r) => (<div className="flex flex-col items-start gap-1">{getStatusBadge(['overdue', 'missed'].includes(r.state) ? r.state : r.status)}{r.reschedule_count > 0 && <span className="text-xs text-gray-500">Rescheduled {r.reschedule_count}×</span>}</div>), sortable: true, width: 130 },
+        { accessor: 'actions', title: 'Actions', textAlign: 'right', width: 170, render: (r) => (
+            <div className="flex items-center justify-end gap-1">
+                <RescheduleButton appointment={r} />
                 <Menu withinPortal shadow="md" width={200} position="bottom-end">
                     <Menu.Target><ActionIcon variant="subtle" color="gray" aria-label="Manage appointment"><IconPencil size={18} /></ActionIcon></Menu.Target>
                     <Menu.Dropdown>
-                        <Menu.Item onClick={() => handleManageAppointment(appointment)} icon={<IconPencil size={14} />}>Manage Appointment</Menu.Item>
+                        <Menu.Item onClick={() => handleManageAppointment(r)} icon={<IconPencil size={14} />}>Manage Appointment</Menu.Item>
                     </Menu.Dropdown>
                 </Menu>
             </div>
-        );
-    };
+        )},
+        { accessor: 'notes', title: 'Notes', render: (r) => <Text truncate sx={{ maxWidth: 150 }} title={r.notes || undefined}>{r.notes || '-'}</Text>, width: 150 },
+    ];
+
+    // --- Row for Mobile View ---
+    const AppointmentCard = ({ appointment }) => (
+        <AppointmentCardMobile
+            appointment={appointment}
+            statusBadge={getStatusBadge(['overdue', 'missed'].includes(appointment.state) ? appointment.state : appointment.status)}
+            showStaff={false}
+            canReschedule={canReschedule(appointment)}
+            onReschedule={() => setRescheduleFor(appointment)}
+            onManage={() => handleManageAppointment(appointment)}
+        />
+    );
 
     return (
         <div className="panel relative mt-0 max-md:!border-0 max-md:!bg-transparent max-md:!p-0 max-md:!shadow-none dark:max-md:!bg-transparent md:mt-6">
@@ -196,6 +220,8 @@ const AppointmentTable = () => {
                 </Alert>
             )}
 
+            <AppointmentStats appointments={allAppointments} status={filters.status} onPick={(status) => changeFilters({ ...filters, status })} />
+            <AppointmentFilterBar all={allAppointments} filters={filters} onChange={changeFilters} total={allAppointments.length} shown={visibleAppointments.length} />
             <Tabs value={activeTab} onTabChange={handleTabChange} variant="pills" radius="xl" color="blue">
                 <div className="pb-1">
                     <Tabs.List
@@ -203,13 +229,13 @@ const AppointmentTable = () => {
                             flexWrap: 'nowrap',
                             gap: 6,
                             // On phones the three tabs share the row equally: no icons, tighter text, no sideways scroll.
-                            '@media (max-width: 640px)': { '& .mantine-Tabs-tab': { flex: 1 }, '& .mantine-Tabs-tabIcon': { display: 'none' }, '& .mantine-Tabs-tabLabel': { fontSize: 13 } },
+                            '@media (max-width: 640px)': { '& .mantine-Tabs-tabIcon': { display: 'none' }, '& .mantine-Tabs-tabLabel': { fontSize: 13, overflow: 'visible' }, '& .mantine-Tabs-tab': { flex: 1, justifyContent: 'center', minWidth: 0 } },
                         }}
                     >
                         {[
                             { value: 'upcoming', label: 'Upcoming', icon: <IconCalendarDue size="1rem" />, count: upcomingAppointments.length },
                             { value: 'completed', label: 'Completed', icon: <IconCalendarCheck size="1rem" />, count: completedAppointments.length },
-                            { value: 'past_missed', label: 'Overdue / Cancelled', icon: <IconCalendarCancel size="1rem" />, count: pastMissedAppointments.length },
+                            { value: 'past_missed', label: 'Overdue / Missed / Cancelled', short: 'Overdue', icon: <IconCalendarCancel size="1rem" />, count: pastMissedAppointments.length },
                         ].map((t) => (
                             <Tabs.Tab
                                 key={t.value}
@@ -220,7 +246,8 @@ const AppointmentTable = () => {
                                     <Badge size="xs" variant="filled" sx={{ backgroundColor: activeTab === t.value ? 'rgba(255,255,255,0.3)' : '#ede9fe', color: activeTab === t.value ? 'inherit' : '#6d28d9' }}>{t.count}</Badge>
                                 ) : null}
                             >
-                                {t.label}
+                                <span className="sm:hidden">{t.short || t.label}</span>
+                                <span className="hidden sm:inline">{t.label}</span>
                             </Tabs.Tab>
                         ))}
                     </Tabs.List>
@@ -260,6 +287,7 @@ const AppointmentTable = () => {
                 </Tabs.Panel>
             </Tabs>
 
+            <AppointmentRescheduleModal appointment={rescheduleFor} opened={!!rescheduleFor} onClose={() => setRescheduleFor(null)} onUpdate={refreshAppointments} />
             <AppointmentEditDrawer
                 appointment={selectedAppointment}
                 opened={openDrawer}

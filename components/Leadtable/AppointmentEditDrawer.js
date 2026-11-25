@@ -8,6 +8,7 @@ import dayjs from 'dayjs';
 import { authHeaders } from '@/utils/authHeaders';
 import { errorMessage } from '@/components/customers/useCreateCustomer';
 import { OUTCOMES, PURPOSES } from '@/components/customers/CustomerAppointments';
+import { MeetingFields, OverlapNotice, meetingOf, meetingBody } from '@/components/customers/appointmentMeeting';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 const toIso = (local) => {
@@ -17,9 +18,10 @@ const toIso = (local) => {
 
 // Edit one appointment from the Appointments pages. The server keeps the history (rescheduled, cancelled,
 // completed with outcome) and checks access; completing needs the meeting outcome.
-const AppointmentEditDrawer = ({ appointment, opened, onClose, onUpdate }) => {
+// canDelete: only an admin may delete an appointment (a team member can cancel it instead).
+const AppointmentEditDrawer = ({ appointment, opened, onClose, onUpdate, canDelete = false }) => {
   const isPhone = useMediaQuery('(max-width: 639px)');
-  const [formData, setFormData] = useState({ appointment_date: '', appointment_type: '', status: '', notes: '', outcome: null, outcome_notes: '', reason: '' });
+  const [formData, setFormData] = useState({ appointment_date: '', appointment_type: '', status: '', notes: '', outcome: null, outcome_notes: '', reason: '', ...meetingOf(null) });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -29,11 +31,12 @@ const AppointmentEditDrawer = ({ appointment, opened, onClose, onUpdate }) => {
       setFormData({
         appointment_date: dayjs(appointment.appointment_date).format('YYYY-MM-DDTHH:mm'),
         appointment_type: appointment.appointment_type || '',
-        status: ['Scheduled', 'Completed', 'Cancelled'].includes(appointment.status) ? appointment.status : 'Scheduled',
+        status: ['Scheduled', 'Completed', 'Cancelled', 'Missed'].includes(appointment.status) ? appointment.status : 'Scheduled',
         notes: appointment.notes || '',
         outcome: appointment.outcome || null,
         outcome_notes: appointment.outcome_notes || '',
         reason: '',
+        ...meetingOf(appointment),
       });
       setError('');
       setConfirmDelete(false);
@@ -58,6 +61,7 @@ const AppointmentEditDrawer = ({ appointment, opened, onClose, onUpdate }) => {
         appointment_type: formData.appointment_type,
         status: formData.status,
         notes: formData.notes,
+        ...meetingBody(formData),
         ...(formData.status === 'Completed' ? { outcome: formData.outcome, outcome_notes: formData.outcome_notes } : {}),
         ...(formData.status === 'Cancelled' ? { cancel_reason: formData.reason } : {}),
       };
@@ -92,7 +96,17 @@ const AppointmentEditDrawer = ({ appointment, opened, onClose, onUpdate }) => {
         <div className="flex flex-col gap-4">
           <TextInput label="Appointment Date & Time" type="datetime-local" value={formData.appointment_date} onChange={set('appointment_date')} />
           <Autocomplete label="Purpose" data={PURPOSES} value={formData.appointment_type} onChange={set('appointment_type')} maxLength={50} withinPortal />
-          <Select label="Status" data={['Scheduled', 'Completed', 'Cancelled']} value={formData.status} onChange={set('status')} withinPortal />
+          <MeetingFields value={formData} onChange={(m) => setFormData((f) => ({ ...f, ...m }))} />
+          {formData.status === 'Scheduled' && (
+            <OverlapNotice
+              customerId={appointment.customer_id}
+              date={formData.appointment_date}
+              duration={formData.duration_min}
+              userId={appointment.user_id ? Number(appointment.user_id) : canDelete ? null : undefined}
+              excludeId={appointment.id}
+            />
+          )}
+          <Select label="Status" data={appointment.status === 'Missed' ? ['Missed', 'Scheduled', 'Completed', 'Cancelled'] : ['Scheduled', 'Completed', 'Cancelled']} value={formData.status} onChange={set('status')} withinPortal />
           {formData.status === 'Completed' && (
             <>
               <Select label="How did it go?" required data={OUTCOMES} value={formData.outcome} onChange={set('outcome')} withinPortal />
@@ -115,7 +129,7 @@ const AppointmentEditDrawer = ({ appointment, opened, onClose, onUpdate }) => {
           ) : (
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button color="blue" onClick={handleUpdate} loading={busy} className="w-full sm:w-auto">Save Changes</Button>
-              <Button color="red" variant="light" onClick={() => setConfirmDelete(true)} disabled={busy} className="w-full sm:w-auto">Delete</Button>
+              {canDelete && <Button color="red" variant="light" onClick={() => setConfirmDelete(true)} disabled={busy} className="w-full sm:w-auto">Delete</Button>}
             </div>
           )}
         </div>
