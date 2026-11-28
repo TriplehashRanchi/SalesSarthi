@@ -175,20 +175,22 @@ export const disablePush = async () => {
 // person, and listens for pushes that arrive while the CRM is open.
 //   onForeground({ title, body, link, severity }) – show an in-page toast
 //   onOpen(link)                                   – a phone notification was tapped
-let started = false;
+let startedFor = null; // checked again whenever a different person signs in
+let listening = false;
 export const initPush = async ({ onForeground, onOpen } = {}) => {
-    if (started || typeof window === 'undefined') return;
-    started = true;
-    const saved = readSaved();
+    if (typeof window === 'undefined') return;
     const me = uid();
-    if (saved && saved.uid !== me) {
-        if (saved.token) await unregisterDevice(saved.token).catch(() => {});
-        save(null);
-    }
+    if (!me || startedFor === me) return;
+    startedFor = me;
+    const saved = readSaved();
+    if (saved && saved.uid !== me) await disablePush(); // left behind by another person on this device
     const support = await pushSupport().catch(() => ({ ok: false }));
     if (!support.ok) return;
 
-    if (native()) {
+    if (listening) {
+        // listeners are added only once per app session
+    } else if (native()) {
+        listening = true;
         const { PushNotifications } = await import('@capacitor/push-notifications');
         // The phone can hand out a new token at any time (reinstall, restore, Firebase rotation): keep the server current.
         PushNotifications.addListener('registration', (t) => {
@@ -206,6 +208,7 @@ export const initPush = async ({ onForeground, onOpen } = {}) => {
             if (link) onOpen?.(link);
         });
     } else {
+        listening = true;
         const { getMessaging, onMessage } = await import('firebase/messaging');
         onMessage(getMessaging(app), (p) => {
             announceChange();
@@ -240,9 +243,11 @@ export const clearDeliveredNotifications = async () => {
     }
 };
 
-// Call BEFORE signing out: stops pushes for the person who is leaving this device.
+// Call BEFORE signing out: stops pushes for the person who is leaving this device. The device token is removed
+// on the server and also cancelled with Firebase, so nothing arrives even if one of the two calls fails.
+// Never blocks signing out for more than a few seconds.
 export const releasePushOnLogout = async () => {
-    const s = readSaved();
-    if (s?.token) await unregisterDevice(s.token).catch(() => {});
-    save(null);
+    startedFor = null;
+    if (!readSaved()?.token) return;
+    await Promise.race([disablePush().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 5000))]);
 };

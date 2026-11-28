@@ -12,6 +12,7 @@ import { IconAlertTriangle } from '@tabler/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import IconLogout from './icon/icon-logout';
+import { releasePushOnLogout } from '@/utils/push';
 import { PowerCircleIcon, PowerOffIcon } from 'lucide-react';
 
 /** ───────────────────────── helpers: E.164 ───────────────────────── **/
@@ -204,7 +205,7 @@ const AccountSettingsTabs = () => {
             alert('Profile saved');
         } catch (err) {
             console.error('Error saving profile', err);
-            alert('Error saving profile');
+            alert(err.response?.data?.message || 'Could not save your profile. Please try again.');
         } finally {
             setSavingProfile(false);
         }
@@ -332,6 +333,7 @@ const AccountSettingsTabs = () => {
     const handleSignOut = async () => {
         const auth = getAuth();
         try {
+            await releasePushOnLogout(); // stop this device's notifications for the person signing out
             await signOut(auth);
             router.push('/login'); // Adjust redirect path as needed
         } catch (error) {

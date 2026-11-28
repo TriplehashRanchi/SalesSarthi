@@ -130,7 +130,7 @@ const UserAccountSettingsTabs = () => {
             alert('Profile saved successfully!');
         } catch (err) {
             console.error('Error saving profile:', err);
-            alert('Error saving profile.');
+            alert(err.response?.data?.message || 'Could not save your profile. Please try again.');
         }
     };
 

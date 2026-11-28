@@ -1,12 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ActionIcon, Avatar, Button, Loader, Card, Grid, Text, Title, Badge, Menu, TextInput, Select, Modal, Group, NumberInput, Tooltip } from '@mantine/core';
 import { DateRangePicker } from '@mantine/dates';
 import { DataTable } from 'mantine-datatable';
 import superAdminAxios from '@/utils/superAdminAxios';
-import sortBy from 'lodash/sortBy';
 import CreateAdminModal from '@/components/forms/CreateAdminForm';
 import { IconAlertTriangle, IconCalendar, IconCircleCheck, IconCircleX, IconDotsVertical, IconEdit, IconEye, IconPackage, IconPlus, IconSearch, IconUsers, IconX } from '@tabler/icons-react';
 import AdminDetailDrawer from '@/components/admin/AdminDetailDrawer';
@@ -16,12 +15,14 @@ import { Switch } from "@mantine/core";
 
 
 const AdminTable = () => {
-    const [admins, setAdmins] = useState([]);
+    const [counts, setCounts] = useState({ all: 0, active: 0, expiring: 0, expired: 0 });
+    const [exportAdmins, setExportAdmins] = useState([]);
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
 
     // 🔍 filters
     const [search, setSearch] = useState('');
+    const [query, setQuery] = useState(''); // search text sent to the API, after typing pauses
     const [status, setStatus] = useState('all'); // all | active | expiring | expired (by expiry date, like the badges)
     const [plan, setPlan] = useState(null);
     const [dateRange, setDateRange] = useState([null, null]);
@@ -72,37 +73,59 @@ const AdminTable = () => {
     };
 
     const [loading, setLoading] = useState(true);
-    const fetchAdmins = async () => {
+    const [loadError, setLoadError] = useState(null);
+    const [reload, setReload] = useState(0);
+    const fetchAdmins = () => setReload((n) => n + 1);
+    const latestRequest = useRef(0);
+
+    useEffect(() => {
+        const timer = setTimeout(() => setQuery(search.trim()), 400);
+        return () => clearTimeout(timer);
+    }, [search]);
+
+    // Search, filters, sort and paging all happen in the API.
+    useEffect(() => {
+        const request = ++latestRequest.current;
+        const params = { page, limit: pageSize, sort: sortStatus.columnAccessor, direction: sortStatus.direction, dateField };
+        if (query) params.search = query;
+        if (status !== 'all') params.status = status;
+        if (plan) params.plan = plan;
+        if (fromDate) params.from = new Date(new Date(fromDate).setHours(0, 0, 0, 0)).toISOString();
+        if (toDate) params.to = new Date(new Date(toDate).setHours(23, 59, 59, 999)).toISOString();
+
+        setLoading(true);
+        superAdminAxios
+            .get('/api/superadmin/admins', { params })
+            .then(({ data }) => {
+                if (request !== latestRequest.current) return; // an older search finished late
+                setLoadError(null);
+                setRecordsData(data.records);
+                setFilteredTotal(data.total);
+                setCounts(data.counts);
+                if (!data.records.length && data.total && page > 1) setPage(1);
+                setLoading(false);
+            })
+            .catch((error) => {
+                if (request !== latestRequest.current) return;
+                console.error('Error fetching admins:', error);
+                setLoadError("We couldn't load the admins. Please check your internet and try again.");
+                setRecordsData([]);
+                setFilteredTotal(0);
+                setLoading(false);
+            });
+    }, [query, status, plan, fromDate, toDate, dateField, sortStatus, page, pageSize, reload]);
+
+    // The CSV export needs the full list, so it is loaded only when the export window is opened.
+    const loadExportAdmins = async () => {
         try {
-            const response = await superAdminAxios.get('/api/superadmin/admins');
-            setAdmins(response.data);
+            const { data } = await superAdminAxios.get('/api/superadmin/admins');
+            setExportAdmins(data);
         } catch (error) {
-            console.error('Error fetching admins:', error);
-        } finally {
-            setLoading(false);
+            console.error('Error loading admins for export:', error);
+            Swal.fire('❌ Error', "We couldn't load the data to export. Please try again.", 'error');
         }
     };
 
-    useEffect(() => {
-        fetchAdmins();
-    }, []);
-
-    // Expiry-based status, same rule as the Active / Expired badges in the table.
-    const statusKey = (a) => {
-        if (!a.expires_at) return 'active';
-        const left = (new Date(a.expires_at).getTime() - Date.now()) / 86400000;
-        if (left < 0) return 'expired';
-        return left <= 7 ? 'expiring' : 'active';
-    };
-    const counts = useMemo(() => {
-        const c = { all: admins.length, active: 0, expiring: 0, expired: 0 };
-        admins.forEach((a) => {
-            const k = statusKey(a);
-            c[k] += 1;
-            if (k === 'expiring') c.active += 1;
-        });
-        return c;
-    }, [admins]);
     const hasFilters = !!search || !!plan || status !== 'all' || !!fromDate || !!toDate;
     const clearFilters = () => {
         setSearch('');
@@ -110,47 +133,6 @@ const AdminTable = () => {
         setStatus('all');
         setDateRange([null, null]);
     };
-
-    useEffect(() => {
-        let filtered = admins;
-
-        // 🔍 text search
-        if (search) {
-            filtered = filtered.filter(
-                (item) =>
-                    item.name?.toLowerCase().includes(search.toLowerCase()) || item.email?.toLowerCase().includes(search.toLowerCase()) || item.phone?.toLowerCase().includes(search.toLowerCase()),
-            );
-        }
-
-        // 🎯 status filter
-        if (status !== 'all') {
-            filtered = filtered.filter((item) => statusKey(item) === status || (status === 'active' && statusKey(item) === 'expiring'));
-        }
-
-        // 🎯 plan filter
-        if (plan) {
-            filtered = filtered.filter((item) => (item.subscription_plan || 'Basic') === plan);
-        }
-
-        // 📅 date range filter
-        if (fromDate || toDate) {
-            filtered = filtered.filter((item) => {
-                const dateValue = new Date(item[dateField]);
-                if (fromDate && dateValue < new Date(fromDate)) return false;
-                if (toDate && dateValue > new Date(new Date(toDate).setHours(23, 59, 59, 999))) return false;
-                return true;
-            });
-        }
-
-        // 🔢 sort + pagination
-        const sorted = sortBy(filtered, sortStatus.columnAccessor);
-        const paginated = sortStatus.direction === 'desc' ? sorted.reverse() : sorted;
-
-        const from = (page - 1) * pageSize;
-        const to = from + pageSize;
-        setFilteredTotal(paginated.length);
-        setRecordsData(paginated.slice(from, to));
-    }, [admins, search, status, plan, fromDate, toDate, dateField, sortStatus, page, pageSize]);
 
     // "10 Nov 2025" in the table; full date + time on hover.
     const formatDate = (dateStr) => {
@@ -334,7 +316,8 @@ const AdminTable = () => {
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                     <ExportCsvModal
-                        allAdmins={admins}
+                        allAdmins={exportAdmins}
+                        onOpen={loadExportAdmins}
                         label={<span className="hidden sm:inline">Export</span>}
                         buttonProps={{ variant: 'light', color: 'blue', radius: 'xl', className: 'px-3 sm:px-4' }}
                     />
@@ -411,7 +394,10 @@ const AdminTable = () => {
                             { value: 'expires_at', label: 'Expiry' },
                         ]}
                         value={dateField}
-                        onChange={(v) => setDateField(v || 'created_at')}
+                        onChange={(v) => {
+                            setDateField(v || 'created_at');
+                            setPage(1);
+                        }}
                         radius="xl"
                         icon={<IconCalendar size={16} />}
                         className="md:w-36"
@@ -436,15 +422,22 @@ const AdminTable = () => {
                     </Button>
                 )}
                 <span className="text-sm text-gray-500 md:ml-auto">
-                    {filteredTotal} {filteredTotal === 1 ? 'result' : 'results'}
+                    {loading ? 'Searching…' : `${filteredTotal} ${filteredTotal === 1 ? 'result' : 'results'}`}
                 </span>
             </div>
 
             {/* Loading / nothing to show: one clean block instead of an empty table */}
-            {(loading || filteredTotal === 0) && (
+            {filteredTotal === 0 && (
                 <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 px-4 py-14 text-center dark:border-gray-700">
                     {loading ? (
                         <Loader size="sm" color="blue" />
+                    ) : loadError ? (
+                        <>
+                            <p className="font-medium">{loadError}</p>
+                            <Button mt="md" variant="light" color="blue" radius="xl" onClick={fetchAdmins}>
+                                Try again
+                            </Button>
+                        </>
                     ) : (
                         <>
                             <span className="mb-3 grid h-12 w-12 place-items-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-500/10">
@@ -469,7 +462,7 @@ const AdminTable = () => {
             )}
 
             {/* Desktop / tablet table */}
-            <div className={`${loading || filteredTotal === 0 ? '!hidden' : ''} hidden overflow-hidden rounded-xl bg-white shadow-sm dark:bg-gray-900 md:block`}>
+            <div className={`${filteredTotal === 0 ? '!hidden' : ''} hidden overflow-hidden rounded-xl bg-white shadow-sm dark:bg-gray-900 md:block`}>
                 <DataTable
                     highlightOnHover
                     verticalSpacing="md"
@@ -477,6 +470,7 @@ const AdminTable = () => {
                     className="whitespace-nowrap [&_th]:!text-xs [&_th]:!font-semibold [&_th]:!uppercase [&_th]:!tracking-wide [&_th]:!text-gray-500"
                     columns={columns}
                     records={recordsData}
+                    fetching={loading}
                     idAccessor="admin_id"
                     onRowClick={(a) => setViewAdmin(a)}
                     rowStyle={() => ({ cursor: 'pointer' })}
@@ -484,16 +478,22 @@ const AdminTable = () => {
                     page={page}
                     onPageChange={setPage}
                     recordsPerPage={pageSize}
-                    onRecordsPerPageChange={setPageSize}
+                    onRecordsPerPageChange={(size) => {
+                        setPageSize(size);
+                        setPage(1);
+                    }}
                     sortStatus={sortStatus}
-                    onSortStatusChange={setSortStatus}
+                    onSortStatusChange={(next) => {
+                        setSortStatus(next);
+                        setPage(1);
+                    }}
                     recordsPerPageOptions={[10, 20, 50, 100]}
                     paginationColor="blue"
                 />
             </div>
 
             {/* Phone: one card per admin */}
-            <div className="space-y-3 md:hidden">
+            <div className={`space-y-3 md:hidden ${loading ? 'opacity-60' : ''}`}>
                 {recordsData.map((a) => {
                     const initial = initialOf(a.name);
                     return (

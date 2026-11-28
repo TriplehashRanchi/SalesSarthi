@@ -44,7 +44,12 @@ const NotificationBell = ({ pageHref = '/notifications' }) => {
     }, [ready, count]);
 
     // wait for Firebase auth before calling the API
-    useEffect(() => onAuthStateChanged(getAuth(), (u) => setReady(!!u)), []);
+    // A different (or no) person: forget the previous person's notifications at once.
+    useEffect(() => onAuthStateChanged(getAuth(), (u) => {
+        setItems([]);
+        setCount(0);
+        setReady(!!u);
+    }), []);
 
     useEffect(() => {
         if (!ready) return undefined;

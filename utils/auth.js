@@ -16,6 +16,7 @@ import {
 
 import { Capacitor } from "@capacitor/core";
 import { SocialLogin } from "@capgo/capacitor-social-login";
+import { releasePushOnLogout } from './push';
 import { showNotification } from '@mantine/notifications'; // 👈 Import Mantine's notification system
 
 // ── DEBUG SWITCH ─────────────────────────────────────────────
@@ -134,6 +135,7 @@ export const signUpWithEmail = async (email, password) => {
 
 // -------- Logout (both native & web) --------
 export const logout = async () => {
+  await releasePushOnLogout(); // stop this device's notifications for the person signing out
   try {
     await SocialLogin.logout({ provider: "google" });
     log("SocialLogin.logout OK");

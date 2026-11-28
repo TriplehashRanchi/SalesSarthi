@@ -99,7 +99,7 @@ export function buildCustomerColumns(keys, ctx) {
     date_of_birth: { accessor: 'date_of_birth', title: 'Date of Birth', sortable: true, render: (r) => day(r.date_of_birth) || dash },
     anniversary: { accessor: 'anniversary', title: 'Anniversary', sortable: true, render: (r) => day(r.anniversary) || dash },
     source: { accessor: 'source', title: 'Source', sortable: true, render: (r) => (r.source ? <div className="max-w-[140px] truncate" title={r.source}>{r.source}</div> : dash) },
-    created_at: { accessor: 'created_at', title: 'Added On', sortable: true, render: (r) => day(r.created_at) || dash },
+    created_at: { accessor: 'created_at', title: 'Date Added', sortable: true, render: (r) => day(r.created_at) || dash },
     quick_actions: { accessor: 'quick_actions', title: 'Quick Actions', render: (r) => <CustomerQuickActions customer={r} onAppointment={ctx.onAppointment} size="md" plain /> },
   };
   return (keys || FALLBACK_VIEW).map((k) => defs[k]).filter(Boolean);
@@ -124,50 +124,62 @@ export function useCustomerColumns() {
   return { config, setConfig, view: config?.view || FALLBACK_VIEW, reload: load };
 }
 
-// Show / hide and order a list of keys from a catalog. Name stays first and visible.
-function ColumnList({ catalog, value, onChange }) {
-  const chosen = value.filter((k) => catalog.some((c) => c.key === k));
-  const rest = catalog.filter((c) => !chosen.includes(c.key));
-  const label = (k) => catalog.find((c) => c.key === k)?.label || k;
-  const move = (i, dir) => {
-    const list = [...chosen];
-    const j = i + dir;
-    if (j < 1 || j >= list.length) return; // Name stays first
-    [list[i], list[j]] = [list[j], list[i]];
-    onChange(list);
-  };
+// One column in the Columns screen. The whole row is the click target, not only the small checkbox.
+function ColumnRow({ label, checked, locked, onToggle, children }) {
   return (
-    <div className="space-y-1">
-      {chosen.map((k, i) => {
-        const locked = catalog.find((c) => c.key === k)?.locked;
-        return (
-          <div key={k} className="flex items-center gap-2 rounded-md border border-gray-200 px-2 py-1.5 dark:border-gray-700">
-            <Checkbox checked disabled={locked} onChange={() => onChange(chosen.filter((x) => x !== k))} aria-label={`Show ${label(k)}`} />
-            <Text size="sm" className="min-w-0 flex-1 truncate">{label(k)}</Text>
-            {locked ? <IconLock size={14} className="text-gray-400" aria-label="Always shown" /> : (
-              <>
-                <ActionIcon size="sm" variant="subtle" disabled={i <= 1} onClick={() => move(i, -1)} aria-label={`Move ${label(k)} up`}><IconArrowUp size={14} /></ActionIcon>
-                <ActionIcon size="sm" variant="subtle" disabled={i === chosen.length - 1} onClick={() => move(i, 1)} aria-label={`Move ${label(k)} down`}><IconArrowDown size={14} /></ActionIcon>
-              </>
-            )}
-          </div>
-        );
-      })}
-      {rest.length > 0 && <Text size="xs" color="dimmed" pt={6}>Hidden</Text>}
-      {rest.map((c) => (
-        <div key={c.key} className="flex items-center gap-2 rounded-md px-2 py-1">
-          <Checkbox checked={false} onChange={() => onChange([...chosen, c.key])} aria-label={`Show ${c.label}`} />
-          <Text size="sm" color="dimmed">{c.label}</Text>
-        </div>
-      ))}
+    <div className={`flex items-center rounded-lg border transition-colors ${checked ? 'border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-500/10' : 'border-gray-200 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800'}`}>
+      <label className={`flex min-h-[44px] min-w-0 flex-1 select-none items-center gap-3 px-3 ${locked ? 'cursor-default' : 'cursor-pointer'}`}>
+        <Checkbox checked={checked} disabled={locked} onChange={onToggle} styles={{ input: { cursor: locked ? 'default' : 'pointer' } }} />
+        <span className={`min-w-0 flex-1 truncate text-sm font-normal ${checked ? 'text-gray-900 dark:text-white' : 'text-gray-500'}`}>{label}</span>
+      </label>
+      {locked ? <IconLock size={16} className="mr-3 shrink-0 text-gray-400" aria-label="Always shown" /> : children}
     </div>
   );
 }
 
+// Show / hide and order columns. rows: [{ key, on }] in screen order. A row stays where it is when it is ticked or
+// unticked, so the list never jumps under the pointer. Name stays first and visible.
+function ColumnList({ catalog, rows, onChange }) {
+  const shown = rows.filter((r) => r.on).map((r) => r.key);
+  const toggle = (key) => onChange(rows.map((r) => (r.key === key ? { ...r, on: !r.on } : r)));
+  // Swaps with the previous / next shown column; hidden rows keep their place.
+  const move = (key, dir) => {
+    const other = shown[shown.indexOf(key) + dir];
+    const list = [...rows];
+    const i = list.findIndex((r) => r.key === key);
+    const j = list.findIndex((r) => r.key === other);
+    [list[i], list[j]] = [list[j], list[i]];
+    onChange(list);
+  };
+  return (
+    <div className="max-h-[55vh] space-y-1.5 overflow-y-auto pr-1">
+      {rows.map(({ key, on }) => {
+        const column = catalog.find((c) => c.key === key);
+        if (!column) return null;
+        const at = shown.indexOf(key);
+        return (
+          <ColumnRow key={key} label={column.label} checked={on} locked={column.locked} onToggle={() => toggle(key)}>
+            <div className={`mr-2 flex shrink-0 gap-1 ${on ? '' : 'invisible'}`}>
+              <ActionIcon size="md" variant="subtle" disabled={at <= 1} onClick={() => move(key, -1)} aria-label={`Move ${column.label} up`}><IconArrowUp size={16} /></ActionIcon>
+              <ActionIcon size="md" variant="subtle" disabled={at === shown.length - 1} onClick={() => move(key, 1)} aria-label={`Move ${column.label} down`}><IconArrowDown size={16} /></ActionIcon>
+            </div>
+          </ColumnRow>
+        );
+      })}
+    </div>
+  );
+}
+
+// Shown columns first (in their order), then the hidden ones.
+const toRows = (catalog, view) => {
+  const shown = view.filter((k) => catalog.some((c) => c.key === k));
+  return [...shown.map((key) => ({ key, on: true })), ...catalog.filter((c) => !shown.includes(c.key)).map((c) => ({ key: c.key, on: false }))];
+};
+
 // "Columns" screen. config: from useCustomerColumns. onSaved(config).
 export function CustomerColumnsModal({ opened, onClose, config, onSaved }) {
   const isPhone = useMediaQuery('(max-width: 639px)');
-  const [view, setView] = useState([]);
+  const [rows, setRows] = useState([]);
   const [team, setTeam] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -175,7 +187,7 @@ export function CustomerColumnsModal({ opened, onClose, config, onSaved }) {
 
   useEffect(() => {
     if (opened && config) {
-      setView(config.view);
+      setRows(toRows(config.catalog, config.view));
       setTeam(config.team_allowed || []);
       setError('');
       setTab('mine');
@@ -196,7 +208,7 @@ export function CustomerColumnsModal({ opened, onClose, config, onSaved }) {
       setBusy(false);
     }
   };
-  const saveMine = () => call(async (headers) => (await axios.put(`${API_URL}/api/customers/columns/view`, { columns: view }, { headers })).data, 'Your columns were saved.');
+  const saveMine = () => call(async (headers) => (await axios.put(`${API_URL}/api/customers/columns/view`, { columns: rows.filter((r) => r.on).map((r) => r.key) }, { headers })).data, 'Your columns were saved.');
   const reset = () => call(async (headers) => (await axios.delete(`${API_URL}/api/customers/columns/view`, { headers })).data, 'Your columns are back to the default.');
   const saveTeam = () => call(async (headers) => {
     const res = await axios.put(`${API_URL}/api/customers/columns/team`, { columns: team }, { headers });
@@ -215,9 +227,9 @@ export function CustomerColumnsModal({ opened, onClose, config, onSaved }) {
           </Tabs.List>
           <Tabs.Panel value="mine" pt="sm">
             <Text size="xs" color="dimmed" mb="xs">
-              Choose the columns you see and their order. {config.customised ? <Badge size="xs" variant="light">Your own view</Badge> : <Badge size="xs" color="gray" variant="light">Default</Badge>}
+              Tap a column to show or hide it. Use the arrows to change the order. {config.customised ? <Badge size="xs" variant="light">Your own view</Badge> : <Badge size="xs" color="gray" variant="light">Default</Badge>}
             </Text>
-            <ColumnList catalog={config.catalog} value={view} onChange={setView} />
+            <ColumnList catalog={config.catalog} rows={rows} onChange={setRows} />
             <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
               <Button variant="subtle" color="gray" onClick={reset} disabled={busy || !config.customised} className="w-full sm:w-auto">Reset to default</Button>
               <div className="flex flex-col-reverse gap-2 sm:flex-row">
@@ -229,14 +241,14 @@ export function CustomerColumnsModal({ opened, onClose, config, onSaved }) {
           {config.is_admin && (
             <Tabs.Panel value="team" pt="sm">
               <Text size="xs" color="dimmed" mb="xs">Columns your team members are allowed to use in their customer list. They arrange their own view from these.</Text>
-              <div className="space-y-1">
+              <div className="max-h-[55vh] space-y-1.5 overflow-y-auto pr-1">
                 {config.team_catalog.map((c) => (
-                  <Checkbox
+                  <ColumnRow
                     key={c.key}
                     label={c.label}
                     checked={c.locked || team.includes(c.key)}
-                    disabled={c.locked}
-                    onChange={(e) => { const on = e.currentTarget.checked; setTeam((t) => (on ? [...t, c.key] : t.filter((k) => k !== c.key))); }}
+                    locked={c.locked}
+                    onToggle={() => setTeam((t) => (t.includes(c.key) ? t.filter((k) => k !== c.key) : [...t, c.key]))}
                   />
                 ))}
               </div>

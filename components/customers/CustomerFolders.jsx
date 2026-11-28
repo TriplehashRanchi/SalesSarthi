@@ -189,6 +189,7 @@ function FolderCustomerList({ folder, isAdmin, onChanged, onBack }) {
   const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
   const [csvOpen, setCsvOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [sortStatus, setSortStatus] = useState({ columnAccessor: 'added_at', direction: 'desc' });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -206,7 +207,7 @@ function FolderCustomerList({ folder, isAdmin, onChanged, onBack }) {
     load();
   }, [load]);
 
-  useEffect(() => setPage(1), [search, pageSize]);
+  useEffect(() => setPage(1), [search, pageSize, sortStatus]);
 
   const openCustomer = (id) => router.push(isAdmin ? `/view-customer/${id}` : `/usereditcustomer/${id}`);
   const addCustomer = () => router.push(isAdmin ? '/create-customer' : '/useraddcustomer');
@@ -226,9 +227,16 @@ function FolderCustomerList({ folder, isAdmin, onChanged, onBack }) {
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((r) => [r.full_name, r.phone_number, r.email, r.response].some((v) => String(v || '').toLowerCase().includes(q)));
-  }, [rows, search]);
+    const found = q ? rows.filter((r) => [r.full_name, r.phone_number, r.email, r.response].some((v) => String(v || '').toLowerCase().includes(q))) : rows;
+    const { columnAccessor, direction } = sortStatus;
+    const valueOf = (r) => (columnAccessor === 'added_at' ? new Date(r.added_at || 0).getTime() : String(r[columnAccessor] || '').trim().toLowerCase());
+    const sorted = [...found].sort((a, b) => {
+      const x = valueOf(a);
+      const y = valueOf(b);
+      return typeof x === 'number' ? x - y : x.localeCompare(y);
+    });
+    return direction === 'desc' ? sorted.reverse() : sorted;
+  }, [rows, search, sortStatus]);
 
   const pageRows = visible.slice((page - 1) * pageSize, page * pageSize);
 
@@ -298,10 +306,13 @@ function FolderCustomerList({ folder, isAdmin, onChanged, onBack }) {
           onRowClick={(record) => openCustomer(record.id)}
           rowStyle={() => ({ cursor: 'pointer' })}
           records={pageRows}
+          sortStatus={sortStatus}
+          onSortStatusChange={setSortStatus}
           columns={[
             {
               accessor: 'full_name',
               title: 'Name',
+              sortable: true,
               render: (record) => {
                 const initial = initialOf(record.full_name);
                 return (
@@ -321,7 +332,7 @@ function FolderCustomerList({ folder, isAdmin, onChanged, onBack }) {
               title: 'Response',
               render: (record) => <ResponseField row={record} folderId={folder.id} editable={isAdmin} onSaved={onSaved} />,
             },
-            { accessor: 'added_at', title: 'Added', render: (r) => <span className="text-sm text-gray-500">{formatDate(r.added_at)}</span> },
+            { accessor: 'added_at', title: 'Added', sortable: true, render: (r) => <span className="text-sm text-gray-500">{formatDate(r.added_at)}</span> },
             { accessor: 'actions', title: 'Actions', render: (record) => actionsMenu(record) },
           ]}
           totalRecords={visible.length}

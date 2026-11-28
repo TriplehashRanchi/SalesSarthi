@@ -81,7 +81,12 @@ export default function ImportAgentsModal({ isOpen, onClose, onSuccess }) {
                 return;
             }
 
-            alert(`Uploaded ${data.summary.success} agents successfully`);
+            const failed = (data.errors || []).map((e) => `Row ${e.row} (${e.email || 'no email'}): ${e.reason}`);
+            alert([
+                `Uploaded ${data.summary.success} agents successfully`,
+                ...(failed.length ? [`${failed.length} not uploaded:`, ...failed.slice(0, 10)] : []),
+                ...(failed.length > 10 ? [`...and ${failed.length - 10} more`] : []),
+            ].join('\n'));
             onClose();
             onSuccess?.();
         } catch (err) {

@@ -152,7 +152,7 @@ const CustomerTable = ({ profile }) => {
     );
     const sorted = sortBy(filtered, (c) => {
       const v = c[sortStatus.columnAccessor];
-      return typeof v === 'string' ? v.toLowerCase() : v;
+      return typeof v === 'string' ? v.trim().toLowerCase() : v;
     });
     return sortStatus.direction === 'desc' ? sorted.reverse() : sorted;
   }, [customers, search, sortStatus]);

@@ -9,8 +9,9 @@ import { IconDownload, IconFilter } from '@tabler/icons-react';
 import { CSVLink } from 'react-csv';
 import Swal from 'sweetalert2';
 
-export default function ExportCsvModal({ allAdmins = [], buttonProps = {}, label = 'Export CSV' }) {
+export default function ExportCsvModal({ allAdmins = [], onOpen, buttonProps = {}, label = 'Export CSV' }) {
   const [open, setOpen] = useState(false);
+  const [loadingData, setLoadingData] = useState(false);
   const [filters, setFilters] = useState({
     search: '',
     status: null,
@@ -91,7 +92,12 @@ export default function ExportCsvModal({ allAdmins = [], buttonProps = {}, label
         variant="filled"
         color="blue"
         leftIcon={<IconDownload size={16} />}
-        onClick={() => setOpen(true)}
+        onClick={async () => {
+          setOpen(true);
+          setLoadingData(true);
+          await onOpen?.();
+          setLoadingData(false);
+        }}
         {...buttonProps}
       >
         {label}
@@ -178,16 +184,20 @@ export default function ExportCsvModal({ allAdmins = [], buttonProps = {}, label
               Reset Filters
             </Button>
 
-            <CSVLink
-              data={csvData}
-              headers={csvHeaders}
-              filename={`filtered_customers_${new Date().toISOString().slice(0, 10)}.csv`}
-              onClick={handleDownload}
-            >
-              <Button color="blue" leftIcon={<IconDownload size={16} />}>
-                Download CSV ({filteredAdmins.length} Records)
-              </Button>
-            </CSVLink>
+            {loadingData ? (
+              <Button color="blue" loading>Loading data…</Button>
+            ) : (
+              <CSVLink
+                data={csvData}
+                headers={csvHeaders}
+                filename={`filtered_customers_${new Date().toISOString().slice(0, 10)}.csv`}
+                onClick={handleDownload}
+              >
+                <Button color="blue" leftIcon={<IconDownload size={16} />}>
+                  Download CSV ({filteredAdmins.length} Records)
+                </Button>
+              </CSVLink>
+            )}
           </Group>
         </div>
       </Modal>
