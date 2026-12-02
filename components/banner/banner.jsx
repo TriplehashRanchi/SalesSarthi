@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { Button, ActionIcon } from '@mantine/core';
 import { IconArrowLeft } from '@tabler/icons-react';
+import CardMenu, { useToast, openPlatform, copyImageToClipboard } from './CardMenu';
 import { useRouter } from 'next/navigation';
 import html2canvas from 'html2canvas';
 import { getAuth } from 'firebase/auth';
@@ -73,6 +74,9 @@ const ProfessionalBannerMaker = () => {
     const [category, setCategory] = useState(null);
     const [subcategory, setSubcategory] = useState(null);
     const [exportBlobUrl, setExportBlobUrl] = useState(null);
+    // Template used for download/share straight from the list (without opening the preview)
+    const [actionTemplate, setActionTemplate] = useState(null);
+    const [toastNode, showToast] = useToast();
 
     useEffect(() => {
         const checkMobile = () => {
@@ -141,6 +145,12 @@ const ProfessionalBannerMaker = () => {
         exportDiv.style.left = '0';
         exportDiv.style.zIndex = '9999';
         await new Promise((resolve) => setTimeout(resolve, 100));
+        // Make sure the template image and logo are fully loaded before capturing
+        await Promise.all(
+            Array.from(exportDiv.querySelectorAll('img')).map((img) =>
+                img.complete ? Promise.resolve() : new Promise((r) => { img.onload = r; img.onerror = r; })
+            )
+        );
 
         const canvas = await html2canvas(exportDiv, {
             scale: 2,
@@ -162,9 +172,9 @@ const ProfessionalBannerMaker = () => {
 
 
     // 2. UPDATED handleExport function
-    const handleExport = async () => {
+    const handleExport = async (providedBlob) => {
         try {
-            const blob = await getBannerBlob();
+            const blob = providedBlob instanceof Blob ? providedBlob : await getBannerBlob();
             if (!blob) return;
 
             // If on a native platform (iOS/Android), save to the device's filesystem.
@@ -210,9 +220,9 @@ const blobToBase64 = (blob) =>
     r.readAsDataURL(blob);
   });
 
-const handleShare = async () => {
+const handleShare = async (providedBlob) => {
   try {
-    const blob = await getBannerBlob();
+    const blob = providedBlob instanceof Blob ? providedBlob : await getBannerBlob();
     if (!blob) return;
 
     if (Capacitor.isNativePlatform()) {
@@ -263,6 +273,64 @@ const handleShare = async () => {
     if (error?.name !== 'AbortError') alert('An error occurred while trying to share.');
   }
 };
+
+    // --- 3-dot card menu actions (Download / Share) ---
+    const prepareBlob = async (tpl) => {
+        setActionTemplate(tpl);
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return getBannerBlob();
+    };
+
+    const handleCardDownload = async (tpl) => {
+        const blob = await prepareBlob(tpl);
+        if (!blob) return showToast('Banner is not ready yet. Please try again.');
+        await handleExport(blob);
+    };
+
+    const handleCardShare = async (tpl, platform) => {
+        const blob = await prepareBlob(tpl);
+        if (!blob) return showToast('Banner is not ready yet. Please try again.');
+
+        // Phones / tablets: open the device share sheet with the banner image
+        const file = new File([blob], 'banner.png', { type: 'image/png' });
+        if (Capacitor.isNativePlatform() || (isMobile && navigator.canShare?.({ files: [file] }))) {
+            return handleShare(blob);
+        }
+
+        // Desktop: save the banner, copy it for pasting, then open the chosen app
+        await handleExport(blob);
+        const copied = await copyImageToClipboard(blob);
+        openPlatform(platform);
+        showToast(
+            copied
+                ? `Banner saved and copied. Paste it in ${platform.label} to share.`
+                : `Banner saved. Upload it in ${platform.label} to share.`
+        );
+    };
+
+    const renderExportDiv = (tpl) => (
+        <div
+            ref={exportRef}
+            className="absolute -top-[2000px] left-0 w-[1080px] h-[1080px] bg-white rounded-lg overflow-hidden shadow-lg pointer-events-none opacity-0"
+            style={{ transform: 'scale(0.1)', transformOrigin: 'top left' }}
+        >
+            <img src={tpl.url} alt="Selected Template" className="absolute w-full h-full object-cover" />
+            <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-r from-black/90 to-black/70 text-white p-6 flex items-center space-x-6">
+                <div className="w-24 h-24 bg-white rounded-lg flex items-center justify-center overflow-hidden">
+                    {logoPreview && <img src={logoPreview} alt="Logo" className="w-full h-full object-contain" />}
+                </div>
+                <div className="flex-grow">
+                    <h2 className="text-4xl -mt-6 font-bold">{profile.name}</h2>
+                    <p className="text-2xl mt-2">{profile.profession}</p>
+                </div>
+                <div className="text-right text-2xl -mt-6 space-y-1">
+                    <p>{profile.email}</p>
+                    {profile.phone && <p>{profile.phone}</p>}
+                    {profile.website && <p>{profile.website}</p>}
+                </div>
+            </div>
+        </div>
+    );
 
     const filteredTemplates = templates.filter((t) => {
         if (category === 'Greetings') {
@@ -367,23 +435,19 @@ const handleShare = async () => {
                                         </Button>
                                     </div>
 
-                                    {/* Mobile tap indicator */}
-                                    <div className="absolute top-2 right-2 bg-white/90 rounded-full p-1 sm:hidden">
-                                        <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                            <path
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                                strokeWidth={2}
-                                                d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                                            />
-                                        </svg>
-                                    </div>
+                                    {/* 3-dot menu: Download / Share (all screen sizes) */}
+                                    <CardMenu
+                                        className="absolute top-2 right-2"
+                                        onDownload={() => handleCardDownload(tpl)}
+                                        onShare={(pf) => handleCardShare(tpl, pf)}
+                                    />
                                 </div>
                             </div>
                         ))}
                     </div>
                 )}
+                <div className="relative">{actionTemplate && renderExportDiv(actionTemplate)}</div>
+                {toastNode}
             </div>
         );
     }
@@ -413,30 +477,7 @@ const handleShare = async () => {
             {/* Banner Preview Container */}
             <div className="flex justify-center">
                 <div className="relative w-full max-w-[500px] sm:max-w-[600px] lg:max-w-[800px] xl:max-w-[1080px]">
-                    {/* Hidden export div with fixed dimensions */}
-                    <div
-                        ref={exportRef}
-                        className="absolute -top-[2000px] left-0 w-[1080px] h-[1080px] bg-white rounded-lg overflow-hidden shadow-lg pointer-events-none opacity-0"
-                        style={{ transform: 'scale(0.1)', transformOrigin: 'top left' }}
-                    >
-                        <img src={selectedTemplate.url} alt="Selected Template" className="absolute w-full h-full object-cover" />
-                        <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-r from-black/90 to-black/70 text-white p-6 flex items-center space-x-6">
-                            <div className="w-24 h-24 bg-white rounded-lg flex items-center justify-center overflow-hidden">
-                                {logoPreview && <img src={logoPreview} alt="Logo" className="w-full h-full object-contain" />}
-                            </div>
-                            <div className="flex-grow">
-                                <h2 className="text-4xl -mt-6 font-bold">{profile.name}</h2>
-                                {/* <p className="text-sm">GST: {company.gst}</p> */}
-                                <p className="text-2xl mt-2">{profile.profession}</p>
-                            </div>
-                            <div className="text-right text-2xl -mt-6 space-y-1">
-                                <p>{profile.email}</p>
-                                {/* <p>{company.phone1}</p> */}
-                                {profile.phone && <p>{profile.phone}</p>}
-                                {profile.website && <p>{profile.website}</p>}
-                            </div>
-                        </div>
-                    </div>
+                    {renderExportDiv(selectedTemplate)}
 
                     {/* Visible responsive preview */}
                     <div className="relative w-full aspect-square bg-white rounded-lg overflow-hidden shadow-lg">
@@ -479,6 +520,7 @@ const handleShare = async () => {
                     </div>
                 </div>
             </div>
+            {toastNode}
         </div>
     );
 };

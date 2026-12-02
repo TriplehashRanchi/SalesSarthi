@@ -6,6 +6,7 @@
     import { IconArrowLeft } from '@tabler/icons-react';
     import { useRouter } from 'next/navigation';
     import { Capacitor } from '@capacitor/core';
+    import CardMenu, { useToast, openPlatform } from './CardMenu';
     import {
     handleVideoDownload,
     handleVideoShare,
@@ -108,6 +109,23 @@
     const [category, setCategory] = useState(null);
     const [subcategory, setSubcategory] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [toastNode, showToast] = useToast();
+
+    const handleCardShare = async (video, platform) => {
+        try {
+            if (Capacitor.isNativePlatform()) {
+                await handleVideoShare(video);
+                return;
+            }
+            // Desktop browser: save the video, then open the chosen app so the user can upload it
+            await handleVideoDownload(video);
+            openPlatform(platform);
+            showToast(`Video is downloading. Upload it in ${platform.label} to share.`);
+        } catch (e) {
+            console.error('Share failed', e);
+            showToast('Could not share the video. Please try again.');
+        }
+    };
 
     /* ------------------ FETCH ------------------ */
 
@@ -201,9 +219,15 @@
                 <Text size="sm" weight={600} lineClamp={2}>
                     {video.title || 'Untitled Video'}
                 </Text>
-                <Badge color={video.is_active ? 'green' : 'gray'}>
-                    {video.is_active ? 'Active' : 'Inactive'}
-                </Badge>
+                <div className="flex items-center gap-2">
+                    <Badge color={video.is_active ? 'green' : 'gray'}>
+                        {video.is_active ? 'Active' : 'Inactive'}
+                    </Badge>
+                    <CardMenu
+                        onDownload={() => handleVideoDownload(video)}
+                        onShare={(pf) => handleCardShare(video, pf)}
+                    />
+                </div>
                 </div>
 
                 <Text size="xs" color="dimmed" mb="sm">
@@ -225,31 +249,10 @@
                     {video.preview_url ? 'Light preview. Download keeps the original quality and size of the video, in a smaller file.' : 'Download keeps the original quality of the video.'}
                 </Text>
 
-                <div className="flex gap-2">
-                <Button
-                    fullWidth
-                    size="xs"
-                    variant="light"
-                    color="blue"
-                    onClick={() => handleVideoDownload(video)}
-                >
-                    Download
-                </Button>
-
-                {Capacitor.isNativePlatform() && (
-                    <Button
-                    fullWidth
-                    size="xs"
-                    color="green"
-                    onClick={() => handleVideoShare(video)}
-                    >
-                    Share
-                    </Button>
-                )}
-                </div>
             </Card>
             ))}
         </div>
+        {toastNode}
         </div>
     );
     };
