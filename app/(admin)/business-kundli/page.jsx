@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react'; // Added useEffect
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { showNotification } from '@mantine/notifications';
 import { getAuth } from 'firebase/auth';
@@ -129,6 +129,8 @@ export default function BusinessKundliWizard() {
     const router = useRouter();
     const { profile, loading: authLoading } = useAuth();
     const hasAccess = profile?.add_ons?.includes('BUSINESS_KUNDLI');
+    // ?agent=<id>: the admin fills this Kundli in for one of their agents (from the agent's profile).
+    const agentId = useSearchParams().get('agent');
 
     if (authLoading) {
         return <div className="p-6 text-sm text-slate-500">Loading...</div>;
@@ -436,6 +438,27 @@ export default function BusinessKundliWizard() {
         mindset: { confidence: 5, consistency: 5, learning: 5, track_goals: 5, fear_rejection: 5 },
     });
 
+    // Kundli for an agent: check the agent and fill in their name.
+    const [agent, setAgent] = useState(null);
+    useEffect(() => {
+        if (!agentId) return undefined;
+        let live = true;
+        (async () => {
+            try {
+                const token = await getAuth().currentUser?.getIdToken();
+                const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/kundli/agent/${agentId}`, { headers: { Authorization: `Bearer ${token}` } });
+                const body = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(body.message || 'Could not load this agent.');
+                if (!live) return;
+                setAgent(body.agent);
+                setFormData((prev) => ({ ...prev, identity: { ...prev.identity, name: body.agent?.username || prev.identity.name } }));
+            } catch (err) {
+                if (live) showNotification({ title: 'Agent not found', message: err.message || 'Could not load this agent.', color: 'red' });
+            }
+        })();
+        return () => { live = false; };
+    }, [agentId]);
+
     const update = (section, field, value) => {
         setFormData((prev) => ({ ...prev, [section]: { ...prev[section], [field]: value } }));
     };
@@ -488,7 +511,7 @@ export default function BusinessKundliWizard() {
             const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/kundli/submit`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                body: JSON.stringify(formData),
+                body: JSON.stringify(agentId ? { ...formData, agent_id: agentId } : formData),
             });
 
             const result = await response.json();
@@ -503,7 +526,8 @@ export default function BusinessKundliWizard() {
         } catch (e) {
             setStep(11);
             setLoading(false);
-            showNotification({ title: 'Error', message: 'Submission failed. Please try again.', color: 'red' });
+            const plain = e?.message && !['Failed', 'Internal Server Error'].includes(e.message) && !e.message.includes('fetch');
+            showNotification({ title: 'Error', message: plain ? e.message : 'Submission failed. Please try again.', color: 'red' });
         }
     };
 
@@ -1085,6 +1109,12 @@ export default function BusinessKundliWizard() {
                         <LangToggle value={language} onChange={setLanguage} />
                     </div>
                 </div>
+
+                {agentId && (
+                    <div className="mt-4 rounded-xl border border-violet-400/30 bg-violet-500/10 px-4 py-3 text-sm text-violet-100">
+                        Making this Business Kundli for your agent <b>{agent?.username || '…'}</b>. It will show on their profile.
+                    </div>
+                )}
 
                 <div className="mt-8 mb-24">
                     <div className="bg-[#162D5C]/30 border border-white/5 rounded-xl p-6 backdrop-blur-xl shadow-2xl min-h-[480px]">{renderScreen()}</div>

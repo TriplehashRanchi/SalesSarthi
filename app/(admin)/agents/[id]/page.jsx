@@ -7,6 +7,7 @@ import AddIncomeModal from '@/components/admin/AddIncomeModal';
 import { useParams, useRouter } from 'next/navigation';
 import AddActivityModal from '@/components/admin/AddActivityModal';
 import { Plus } from 'lucide-react';
+import AgentBusinessKundli from '@/components/agents/AgentBusinessKundli';
 
 const SummaryBadge = ({ color, label, value }) => {
     const map = {
@@ -331,6 +332,9 @@ export default function AgentDetails() {
                                 }
                             />
                         </div>
+
+                        {/* Business Kundli (add-on): the agent's latest Kundli, or Upgrade Recommended */}
+                        <AgentBusinessKundli agentId={id} />
 
                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                             {/* Profile Card */}

@@ -5,6 +5,7 @@ import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { getAuth } from 'firebase/auth';
 import Link from 'next/link';
 import AddTaskModal from '@/components/admin/AddTaskModal';
+import toast from 'react-hot-toast';
 
 
 const STATUS_STYLES = {
@@ -181,14 +182,13 @@ export default function TaskBoard() {
                 body: JSON.stringify(payload),
             });
 
-            if (res.ok) {
-                setIsModalOpen(false);
-                fetchTasks();
-            } else {
-                alert('Failed to create task');
-            }
+            if (!res.ok) throw new Error('create failed');
+            setIsModalOpen(false);
+            fetchTasks();
         } catch (error) {
             console.error('Error creating task:', error);
+            // Let the modal show its "could not create" message instead of a false success.
+            throw error;
         }
     };
 
@@ -197,18 +197,21 @@ export default function TaskBoard() {
         if (!destination) return;
         if (source.droppableId === destination.droppableId && source.index === destination.index) return;
 
+        // Keep the current state so the move can be undone if saving fails.
+        const prevTasks = tasks;
+        const prevRaw = allFetchedTasks;
+
         // UI Update (Immediate feedback)
         const sourceList = [...tasks[source.droppableId]];
         const destList = [...tasks[destination.droppableId]];
-        const [movedItem] = sourceList.splice(source.index, 1);
+        const [picked] = sourceList.splice(source.index, 1);
 
-        // Map column ID back to Backend Status
+        // Map column ID back to the status saved in the database
         let newStatus = destination.droppableId;
-        if (newStatus === 'Pending') newStatus = 'Planned';
         if (newStatus === 'Done') newStatus = 'Completed';
 
-        // Update item status locally
-        movedItem.status = newStatus;
+        // Update item status locally (a copy, so the saved previous state stays untouched)
+        const movedItem = { ...picked, status: newStatus };
 
         destList.splice(destination.index, 0, movedItem);
 
@@ -222,14 +225,24 @@ export default function TaskBoard() {
         const updatedRawTasks = allFetchedTasks.map((t) => (t.id === movedItem.id ? { ...t, status: newStatus } : t));
         setAllFetchedTasks(updatedRawTasks);
 
-        // API Update
-        const auth = getAuth();
-        const token = await auth.currentUser?.getIdToken();
-        await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/tasks/${movedItem.id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-            body: JSON.stringify({ status: newStatus }),
-        });
+        // API Update — put the card back if the change could not be saved
+        try {
+            const auth = getAuth();
+            const token = await auth.currentUser?.getIdToken();
+            const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/tasks/${movedItem.id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ status: newStatus }),
+            });
+            if (!res.ok) {
+                const body = await res.json().catch(() => ({}));
+                throw new Error(body.error || 'Could not update the task. Please try again.');
+            }
+        } catch (error) {
+            setTasks(prevTasks);
+            setAllFetchedTasks(prevRaw);
+            toast.error(error.message && !error.message.includes('fetch') ? error.message : 'Could not update the task. Please check your internet and try again.');
+        }
     };
 
     return (

@@ -1,5 +1,5 @@
 'use client';
-// Meeting details shared by every appointment screen: how it happens, where (in-person only), for how long,
+// Meeting details shared by every appointment screen: topic (FHC / Closing), how it happens, where (in-person only), for how long,
 // plus the "this overlaps another appointment" warning (a warning only: saving is always allowed).
 import { useEffect, useState } from 'react';
 import axios from 'axios';
@@ -10,6 +10,7 @@ import { authHeaders } from '@/utils/authHeaders';
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 export const MODES = ['In-person', 'Phone call', 'Video call'];
+export const TOPICS = ['FHC', 'Closing'];
 export const DURATIONS = [
   { value: '15', label: '15 minutes' },
   { value: '30', label: '30 minutes' },
@@ -25,22 +26,33 @@ export const lengthLabel = (min) => {
   return n % 60 ? `${Math.floor(n / 60)} h ${n % 60} min` : `${n / 60} h`;
 };
 
-export const emptyMeeting = () => ({ meeting_mode: '', location: '', duration_min: '30' });
-export const meetingOf = (a) => ({ meeting_mode: a?.meeting_mode || '', location: a?.location || '', duration_min: String(a?.duration_min || 30) });
+export const emptyMeeting = () => ({ topic: '', meeting_mode: '', location: '', duration_min: '30' });
+export const meetingOf = (a) => ({ topic: a?.topic || '', meeting_mode: a?.meeting_mode || '', location: a?.location || '', duration_min: String(a?.duration_min || 30) });
 // Request fields for the server.
 export const meetingBody = (m) => ({
+  topic: m.topic || null,
   meeting_mode: m.meeting_mode || null,
   location: m.meeting_mode === 'In-person' ? (m.location || '').trim() : null,
   duration_min: Number(m.duration_min) || 30,
 });
-// "In-person · 30 min · MG Road office" for lists.
-export const meetingLine = (a) => [a?.meeting_mode, lengthLabel(a?.duration_min), a?.meeting_mode === 'In-person' ? a?.location : null].filter(Boolean).join(' · ');
+// "FHC · In-person · 30 min · MG Road office" for lists.
+export const meetingLine = (a) => [a?.topic, a?.meeting_mode, lengthLabel(a?.duration_min), a?.meeting_mode === 'In-person' ? a?.location : null].filter(Boolean).join(' · ');
 
-// value: { meeting_mode, location, duration_min }; onChange gets the whole new value. Lays out as grid cells.
+// value: { topic, meeting_mode, location, duration_min }; onChange gets the whole new value. Lays out as grid cells.
 export function MeetingFields({ value, onChange, className = '' }) {
   const set = (k) => (v) => onChange({ ...value, [k]: v && typeof v === 'object' && 'currentTarget' in v ? v.currentTarget.value : v || '' });
   return (
     <>
+      <Select
+        className="sm:col-span-2"
+        label="Topic"
+        placeholder="Choose (optional)"
+        data={TOPICS}
+        value={value.topic || null}
+        onChange={set('topic')}
+        clearable
+        withinPortal
+      />
       <Select label="Meeting type" placeholder="Choose (optional)" data={MODES} value={value.meeting_mode || null} onChange={set('meeting_mode')} clearable withinPortal />
       <Select label="How long" data={DURATIONS} value={String(value.duration_min || '30')} onChange={(v) => set('duration_min')(v || '30')} withinPortal />
       {value.meeting_mode === 'In-person' && (

@@ -12,6 +12,7 @@ import calendar from 'dayjs/plugin/calendar';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { useRouter } from 'next/navigation';
+import { sendReminder, preloadReminderImage } from '@/utils/shareReminder';
 
 dayjs.extend(relativeTime);
 dayjs.extend(calendar);
@@ -92,8 +93,14 @@ const RemindersPage = () => {
   const [logs, setLogs] = useState([]);
   const [search, setSearch] = useState('');
   const [counts, setCounts] = useState({}); // pending count per reminder type id
+  const [standardImage, setStandardImage] = useState(null);
 
   const activeType = useMemo(() => types.find((t) => String(t.id) === activeTab) || null, [types, activeTab]);
+  // The image that goes with this type's reminders: its own, the standard one, or none.
+  const activeImage = !activeType || activeType.image_mode === 'none' ? null : activeType.image_mode === 'custom' ? activeType.image_url || null : standardImage;
+  useEffect(() => {
+    preloadReminderImage(activeImage); // ready before the tap, so the share sheet can open
+  }, [activeImage]);
   const mode = activeType ? modeOf(activeType, dateFields) : 'manual';
 
   // 1) The admin's reminder types become the tabs.
@@ -105,6 +112,7 @@ const RemindersPage = () => {
         const res = await axios.get(`${API_URL}/api/reminder-types`, { headers });
         setTypes(res.data.types);
         setDateFields(res.data.dateFields);
+        setStandardImage(res.data.standardImage || null);
         setActiveTab((current) => current ?? (res.data.types[0] ? String(res.data.types[0].id) : null));
       } catch (error) {
         console.error('Error fetching reminder types:', error);
@@ -204,6 +212,10 @@ const RemindersPage = () => {
 
       const finalMessage = replacePlaceholders(activeType.template_message, record);
 
+      // WhatsApp with the image (share sheet on phones) or the chat with the message (computer / no image).
+      const how = await sendReminder({ phone: record.phone_number, message: finalMessage, imageUrl: activeImage });
+      if (how === 'cancelled') return; // nothing was sent: keep it in the list
+
       // Log it so it is hidden from today's list (fire-and-forget).
       axios
         .post(
@@ -222,11 +234,10 @@ const RemindersPage = () => {
         .then(() => setLogs((prev) => [...prev, { source_id: record.id }]))
         .catch((err) => console.error('Reminder log update failed:', err));
 
-      window.open(`https://wa.me/${record.phone_number}?text=${encodeURIComponent(finalMessage)}`, '_blank');
-      showNotification({ title: 'Success', message: 'Reminder sent successfully!', color: 'green' });
+      showNotification({ title: 'Done', message: how === 'shared' ? 'Reminder shared. Send it from WhatsApp.' : 'WhatsApp opened with the reminder.', color: 'green' });
     } catch (error) {
       console.error('Error sending reminder:', error);
-      showNotification({ title: 'Error', message: 'Failed to send reminder', color: 'red' });
+      showNotification({ title: 'Error', message: 'Could not open WhatsApp. Please try again.', color: 'red' });
     }
   };
 
@@ -280,6 +291,14 @@ const RemindersPage = () => {
           <span className="hidden sm:inline">Manage reminder types</span>
         </Button>
       </div>
+
+      {activeType && activeImage && (
+        <div className="mb-3 flex items-center gap-3 rounded-lg bg-green-50 p-2 text-sm dark:bg-green-900/20">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={activeImage} alt="Image sent with these reminders" className="h-10 w-10 shrink-0 rounded object-cover" />
+          <span className="min-w-0 text-gray-700 dark:text-gray-200">This image goes with every “{activeType.name}” reminder.</span>
+        </div>
+      )}
 
       <TextInput
         placeholder="Search by name..."

@@ -9,6 +9,7 @@ import { ActionIcon, Box, Button, Group, Loader, Modal, Stack, Text, ThemeIcon }
 import { IconArrowLeft, IconBell, IconCake, IconCalendarEvent, IconHeartHandshake, IconPencil, IconPlus, IconRefresh, IconSeedling, IconTrash } from '@tabler/icons-react';
 import { showNotification } from '@mantine/notifications';
 import ReminderTypeForm from './ReminderTypeForm';
+import ReminderImagePicker from './ReminderImagePicker';
 
 // Message preview as plain text: {variables} are highlighted instead of boxed.
 const MessagePreview = ({ message }) => (
@@ -52,6 +53,8 @@ const TemplateManagementPage = () => {
   const [formOpen, setFormOpen] = useState(false);
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [standardImage, setStandardImage] = useState('');
+  const [savingImage, setSavingImage] = useState(false);
   const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
   useEffect(() => {
@@ -67,6 +70,7 @@ const TemplateManagementPage = () => {
         const res = await axios.get(`${API_URL}/api/reminder-types`, { headers: { Authorization: `Bearer ${idToken}` } });
         setTypes(res.data.types);
         setDateFields(res.data.dateFields);
+        setStandardImage(res.data.standardImage || '');
       } catch (error) {
         console.error('Error fetching reminder types:', error);
         showNotification({ title: 'Error', message: 'Failed to load reminder types.', color: 'red' });
@@ -97,6 +101,29 @@ const TemplateManagementPage = () => {
     setTypes((prev) => (wasEditing ? prev.map((t) => (t.id === saved.id ? saved : t)) : [...prev, saved]));
     showNotification({ title: 'Saved', message: `"${saved.name}" ${wasEditing ? 'updated' : 'added'}.`, color: 'green' });
     setFormOpen(false);
+  };
+
+  // The standard image goes with every reminder whose type uses it (the default).
+  const saveStandardImage = async (url) => {
+    const before = standardImage;
+    setStandardImage(url);
+    setSavingImage(true);
+    try {
+      await axios.put(`${API_URL}/api/reminder-types/standard-image`, { image_url: url || null }, { headers: { Authorization: `Bearer ${token}` } });
+      showNotification({ title: 'Saved', message: url ? 'Standard image saved. It will go with your reminders.' : 'Standard image removed.', color: 'green' });
+    } catch (error) {
+      setStandardImage(before);
+      showNotification({ title: 'Error', message: error.response?.data?.message || 'Could not save the image. Please try again.', color: 'red' });
+    } finally {
+      setSavingImage(false);
+    }
+  };
+
+  // Which image a type sends: "Standard image" / "Own image" / "No image".
+  const imageLabel = (type) => {
+    if (type.image_mode === 'none') return 'No image';
+    if (type.image_mode === 'custom') return 'Own image';
+    return standardImage ? 'Standard image' : null;
   };
 
   const confirmDelete = async () => {
@@ -132,6 +159,16 @@ const TemplateManagementPage = () => {
         </Button>
       </div>
 
+      {!loading && (
+        <div className="mb-6 max-w-4xl rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+          <Text weight={600}>Standard image</Text>
+          <Text size="xs" color="dimmed" mb="sm">
+            Sent with every reminder automatically (for example your logo or a greeting card). A reminder type can use its own image or none instead.
+          </Text>
+          <ReminderImagePicker value={standardImage} onChange={saveStandardImage} disabled={savingImage} emptyText="No standard image" />
+        </div>
+      )}
+
       {loading ? (
         <div className="mt-10 flex justify-center"><Loader /></div>
       ) : types.length === 0 ? (
@@ -153,7 +190,7 @@ const TemplateManagementPage = () => {
 
                 <div className="min-w-0 flex-1">
                   <div className="font-semibold leading-tight">{type.name}</div>
-                  <div className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{describeRule(type, dateFields)}</div>
+                  <div className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{describeRule(type, dateFields)}{imageLabel(type) ? ` · ${imageLabel(type)}` : ''}</div>
                   <MessagePreview message={type.template_message} />
                 </div>
 
@@ -172,7 +209,7 @@ const TemplateManagementPage = () => {
       )}
 
       <Modal opened={formOpen} onClose={() => setFormOpen(false)} title={<Text weight={600}>{editing ? `Edit: ${editing.name}` : 'Add reminder type'}</Text>} size="lg" fullScreen={isMobile} centered={!isMobile}>
-        {formOpen && <ReminderTypeForm key={editing?.id || 'new'} type={editing} dateFields={dateFields} onSave={handleSaved} apiUrl={API_URL} token={token} />}
+        {formOpen && <ReminderTypeForm key={editing?.id || 'new'} type={editing} dateFields={dateFields} standardImage={standardImage} onSave={handleSaved} apiUrl={API_URL} token={token} />}
       </Modal>
 
       <Modal opened={!!toDelete} onClose={() => !deleting && setToDelete(null)} title={<Text weight={600}>Delete reminder type?</Text>} centered size="sm">

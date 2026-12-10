@@ -39,7 +39,7 @@ const AppointmentCardMobile = ({ appointment: a, statusBadge, showStaff = false,
     const place = a.meeting_mode === 'In-person' ? a.location : '';
 
     // Short date/time + purpose (+ length) on one muted line.
-    const sub = [whenText(a), a.appointment_type, a.duration_min ? lengthLabel(a.duration_min) : ''].filter(Boolean).join(' · ');
+    const sub = [whenText(a), a.topic, a.appointment_type, a.duration_min ? lengthLabel(a.duration_min) : ''].filter(Boolean).join(' · ');
     const where = [a.meeting_mode, place].filter(Boolean).join(' · ');
 
     return (

@@ -54,6 +54,40 @@ const guessMapping = (fields, headers) => {
   return out;
 };
 
+// Sample file: one example customer that fits the chosen product line(s), so it imports without errors.
+const COMMON_EXAMPLE = { full_name: 'Amit Shah', phone_number: '9876543210', email: 'amit@example.com', gender: 'Male', date_of_birth: '15-08-1990', address: 'Andheri, Mumbai', status: 'Active', source: 'Referral', notes: 'Imported from sample file' };
+const LINE_EXAMPLE = {
+  'life insurance': { company_name: 'LIC', product_name: 'Term Plan', policy_number: 'LIC12345678', premium: '12000', coverage_amount: '10000000', renewal_date: '01-04-2027' },
+  'health insurance': { company_name: 'Star Health', product_name: 'Family Health Optima', policy_number: 'HLT1234567', premium: '18000', coverage_amount: '500000', renewal_date: '01-04-2027' },
+  'mutual fund': { company_name: 'HDFC Mutual Fund', product_name: 'HDFC Flexi Cap Fund' },
+  // Renewal Date = maturity, so the deposit shows up in renewal reminders before it matures.
+  deposits: { company_name: 'SBI', product_name: 'Fixed Deposit', policy_number: 'FD123456789', renewal_date: '01-04-2029' },
+  'general insurance': { company_name: 'ICICI Lombard', product_name: 'Car Insurance', policy_number: 'MOT1234567', premium: '9500', coverage_amount: '550000', renewal_date: '15-06-2027' },
+};
+const GENERIC_EXAMPLE = { product_name: 'Term Plan', policy_number: 'P12345', premium: '12000', renewal_date: '01-04-2027' };
+const FIELD_EXAMPLE = {
+  scheme_name: 'HDFC Flexi Cap Fund - Growth', folio_number: '12345678/90', sip_amount: '5000', sip_date: '5', start_date: '05-01-2026', goal: 'Retirement',
+  sum_insured: '500000', members_covered: '3', insured_members: 'Amit Shah, Priya Shah, Aarav Shah', pre_existing_diseases: 'None', room_rent_limit: 'Single private room',
+  no_claim_bonus: '10', waiting_period_ends: '01-04-2028', tpa: 'Medi Assist', sum_assured: '10000000', policy_term: '30', premium_paying_term: '20',
+  nominee_name: 'Priya Shah', nominee_relation: 'Spouse', riders: 'Accidental death', maturity_date: '01-04-2056', vehicle_number: 'MH01AB1234',
+  vehicle_model: 'Maruti Swift', idv: '550000', policy_start_date: '15-06-2026', property_address: 'Flat 12, Andheri, Mumbai',
+  institution: 'SBI', receipt_number: 'FD123456789', deposit_amount: '500000', interest_rate: '7.1', maturity_amount: '620000',
+};
+const TYPE_EXAMPLE = { date: '01-04-2026', money: '5000', number: '1', yesno: 'No' };
+// Where one product line needs a different example for a shared field key.
+const LINE_FIELD_EXAMPLE = { deposits: { start_date: '01-04-2026', maturity_date: '01-04-2029' } };
+const productKey = (key) => (String(key).match(/^pf_\d+_(.+)$/) || [])[1];
+const exampleValue = (f) => {
+  const k = productKey(f.key);
+  if (!k) return '';
+  const own = LINE_FIELD_EXAMPLE[String(f.folder_name || '').toLowerCase()]?.[k];
+  if (own !== undefined) return own;
+  if (FIELD_EXAMPLE[k] !== undefined && f.type !== 'select') return FIELD_EXAMPLE[k];
+  if (f.type === 'select') return f.options?.[0] || '';
+  return TYPE_EXAMPLE[f.type] ?? '';
+};
+const fileSlug = (names) => names.map((n) => String(n).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')).filter(Boolean).join('_');
+
 const STEP_TITLES = { file: 'Choose file', map: 'Match columns', review: 'Check & import', done: 'Done' };
 const STATUS_BADGE = { new: ['Ready', 'green'], duplicate: ['Duplicate', 'orange'], invalid: ['Error', 'red'] };
 
@@ -83,17 +117,37 @@ const CsvCustomersUpload = ({ opened, onClose, onSuccess, defaultFolderIds = [] 
     setDecisions({});
     setResult(null);
     setError('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opened]);
+
+  // The fields follow the chosen product line(s): each line adds its own (e.g. Mutual Fund: Folio Number, SIP Date).
+  const folderKey = [...folderIds].map(Number).sort((a, b) => a - b).join(',');
+  useEffect(() => {
+    if (!opened) return undefined;
+    let live = true;
     (async () => {
       try {
-        const res = await axios.get(`${API_URL}/api/customer-data/import/fields`, { headers: await authHeaders() });
+        const res = await axios.get(`${API_URL}/api/customer-data/import/fields`, { headers: await authHeaders(), params: folderKey ? { folder_ids: folderKey } : {} });
+        if (!live) return;
         if (res.data?.fields?.length) setFields(res.data.fields);
         if (res.data?.max_rows) setMaxRows(res.data.max_rows);
       } catch (_) {
         /* the built-in list is used */
       }
     })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opened]);
+    return () => { live = false; };
+  }, [opened, folderKey]);
+
+  // New fields (another product line chosen) get their columns guessed; choices already made stay.
+  useEffect(() => {
+    if (!sheet) return;
+    setMapping((prev) => {
+      const kept = Object.fromEntries(Object.entries(prev).filter(([k]) => fields.some((f) => f.key === k)));
+      const used = new Set(Object.values(kept));
+      const guessed = guessMapping(fields.filter((f) => !(f.key in kept)), sheet.fields.filter((h) => !used.has(h)));
+      return { ...kept, ...guessed };
+    });
+  }, [fields, sheet]);
 
   const mappedRows = useMemo(() => {
     if (!sheet) return [];
@@ -133,7 +187,7 @@ const CsvCustomersUpload = ({ opened, onClose, onSuccess, defaultFolderIds = [] 
     setError('');
     setBusy(true);
     try {
-      const res = await axios.post(`${API_URL}/api/customer-data/import/check`, { rows: mappedRows }, { headers: await authHeaders() });
+      const res = await axios.post(`${API_URL}/api/customer-data/import/check`, { rows: mappedRows, folder_ids: folderIds }, { headers: await authHeaders() });
       setCheck(res.data);
       // Default for duplicates: skip (nothing changes on the saved customer).
       setDecisions(Object.fromEntries(res.data.duplicates.map((d) => [d.row, { action: 'skip', target_id: d.matches.length === 1 ? d.matches[0].id : null }])));
@@ -188,7 +242,16 @@ const CsvCustomersUpload = ({ opened, onClose, onSuccess, defaultFolderIds = [] 
       showNotification({ title: 'Could not download', message: errorMessage(err, 'Could not download the report. Please try again.'), color: 'red' });
     }
   };
-  const sample = () => downloadBlob(csvBlob(fields.map((f) => ({ key: f.key, label: f.label })), [{ full_name: 'Amit Shah', phone_number: '9876543210', email: 'amit@example.com', gender: 'Male', date_of_birth: '15-08-1990', product_name: 'Term Plan', policy_number: 'P12345', premium: '12000', renewal_date: '01-04-2027', status: 'Active' }]), 'customers_sample.csv');
+  // One file per product-line choice: its columns and an example row in the right format.
+  const lineNames = [...new Set(fields.map((f) => f.folder_name).filter(Boolean))];
+  const sample = () => {
+    const lines = lineNames.map((n) => n.toLowerCase());
+    const known = lines.map((n) => LINE_EXAMPLE[n]).filter(Boolean);
+    const row = { ...COMMON_EXAMPLE, ...(known[0] || GENERIC_EXAMPLE) };
+    fields.forEach((f) => { if (productKey(f.key)) row[f.key] = exampleValue(f); });
+    const name = lineNames.length ? `customers_sample_${fileSlug(lineNames)}.csv` : 'customers_sample.csv';
+    downloadBlob(csvBlob(fields.map((f) => ({ key: f.key, label: f.label })), [row]), name);
+  };
 
   const counts = check?.summary;
   const willImport = counts ? counts.new + Object.values(decisions).filter((d) => d.action !== 'skip').length : 0;
@@ -215,9 +278,12 @@ const CsvCustomersUpload = ({ opened, onClose, onSuccess, defaultFolderIds = [] 
           <ProductLineSelect label="Product line for these customers" required value={folderIds} onChange={(ids) => { setFolderIds(ids); setError(''); }} />
           <Text size="xs" color="dimmed">
             Full name and phone number are needed for every customer. Up to {maxRows} rows per file. Dates like 15-08-1990 or 1990-08-15 work.
+            {' '}Choose the product line first: its sample file has that line&apos;s own columns (for example Folio Number and SIP Date for Mutual Fund).
           </Text>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
-            <Button variant="subtle" size="xs" compact leftIcon={<IconDownload size={14} />} onClick={sample}>Download sample file</Button>
+            <Button variant="subtle" size="xs" compact leftIcon={<IconDownload size={14} />} onClick={sample}>
+              {lineNames.length ? `Download ${lineNames.join(' + ')} sample file` : 'Download sample file'}
+            </Button>
             <Link href="/customer-data-history" className="inline-flex items-center gap-1 text-xs text-blue-600"><IconHistory size={14} /> Import history</Link>
           </div>
         </div>

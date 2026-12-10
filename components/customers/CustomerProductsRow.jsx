@@ -10,7 +10,7 @@ export function productLineNames(record, folderName = {}) {
   if (names.length) return names;
   return [...new Set((record.products || []).map((p) => p.product_name || p.company_name).filter(Boolean))];
 }
-const CHIP_COLORS = { 'life insurance': 'blue', 'health insurance': 'violet', 'mutual fund': 'orange', 'general insurance': 'grape' };
+const CHIP_COLORS = { 'life insurance': 'blue', 'health insurance': 'violet', 'mutual fund': 'orange', 'general insurance': 'grape', deposits: 'teal' };
 const OTHER_COLORS = ['teal', 'cyan', 'pink', 'green', 'indigo', 'lime'];
 export const chipColor = (name) => {
   const k = String(name).trim().toLowerCase();

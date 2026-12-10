@@ -57,7 +57,7 @@ const FILTERS = ['upcoming', 'overdue', 'missed', 'completed', 'cancelled', 'all
 
 const ACTION_LABEL = {
   created: 'Booked', rescheduled: 'Rescheduled', cancelled: 'Cancelled', completed: 'Completed', missed: 'Marked as missed', reopened: 'Reopened',
-  reassigned: 'Given to another staff member', updated: 'Edited', deleted: 'Deleted',
+  reassigned: 'Given to another staff member', updated: 'Edited', deleted: 'Deleted', rebooked: 'Booked again',
 };
 
 function Shell({ opened, onClose, title, children, busy }) {
@@ -113,7 +113,7 @@ const outcomeBody = (o) => ({
 });
 
 // Profile section: every appointment of the customer with Upcoming / Overdue / Completed / Cancelled filters,
-// booking, reschedule, cancel, complete (outcome + next follow-up), staff assignment and history.
+// booking, reschedule, cancel, complete (outcome + next follow-up), book again after completion, staff assignment and history.
 // isAdmin: can give an appointment to any team member. addSignal: change it to open "Add appointment".
 // onChange: after anything is saved (e.g. to refresh the profile overview).
 // "Me" in the staff list: the admin keeps the appointment (it has no staff member).
@@ -125,7 +125,7 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
   const [error, setError] = useState('');
   const [filter, setFilter] = useState(null);
   const [staff, setStaff] = useState([]);
-  const [modal, setModal] = useState(null); // { kind: 'add'|'edit'|'reschedule'|'cancel'|'complete'|'history'|'delete', appt? }
+  const [modal, setModal] = useState(null); // { kind: 'add'|'rebook'|'edit'|'reschedule'|'cancel'|'complete'|'history'|'delete', appt? }
   const [form, setForm] = useState({});
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -161,6 +161,8 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
     setFormError('');
     setHistory(null);
     if (kind === 'add') setForm({ date: '', purpose: '', notes: '', user_id: '', past: false, outcome: null, ...emptyMeeting() });
+    // Book a completed appointment again: same purpose, topic, meeting details and staff member; a new date.
+    if (kind === 'rebook') setForm({ date: '', purpose: appt.appointment_type || '', notes: '', user_id: appt.user_id ? String(appt.user_id) : SELF, past: false, outcome: null, ...meetingOf(appt) });
     if (kind === 'edit') setForm({ purpose: appt.appointment_type || '', notes: appt.notes || '', user_id: appt.user_id ? String(appt.user_id) : SELF, ...meetingOf(appt) });
     if (kind === 'reschedule') setForm({ date: '', reason: '' });
     if (kind === 'cancel') setForm({ reason: '' });
@@ -203,11 +205,13 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
     e.preventDefault();
     const { kind, appt } = modal;
     const url = `${API_URL}/api/appointments`;
-    if (kind === 'add') {
+    if (kind === 'add' || kind === 'rebook') {
       if (!form.date) return setFormError('Please choose the appointment date and time.');
       if (!form.purpose.trim()) return setFormError('Please enter the purpose of the appointment.');
       if (!form.past && !isFuture(form.date)) return setFormError('This time has already passed. Choose a future time, or tick "This meeting already happened".');
       if (form.past) {
+        // A meeting that already happened cannot be in the future.
+        if (isFuture(form.date)) return setFormError('A meeting that already happened cannot have a future date. Choose the date it happened, or untick "This meeting already happened".');
         const oe = outcomeError(form);
         if (oe) return setFormError(oe);
       }
@@ -219,8 +223,9 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
         ...meetingBody(form),
         ...(isAdmin && form.user_id ? { user_id: staffId(form.user_id) } : {}),
         ...(form.past ? { status: 'Completed', ...outcomeBody(form) } : {}),
+        ...(kind === 'rebook' ? { rebook_of: appt.id } : {}),
       };
-      return run((headers) => axios.post(url, body, { headers }), form.past ? 'Meeting recorded' : 'Appointment booked');
+      return run((headers) => axios.post(url, body, { headers }), kind === 'rebook' ? 'Appointment booked again' : form.past ? 'Meeting recorded' : 'Appointment booked');
     }
     if (kind === 'edit') {
       if (!form.purpose.trim()) return setFormError('Please enter the purpose of the appointment.');
@@ -252,6 +257,23 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
   const list = (data?.appointments || []).filter((a) => active === 'all' || a.state === active);
   // Upcoming soonest first; the rest newest first.
   if (active === 'upcoming') list.sort((a, b) => new Date(a.appointment_date) - new Date(b.appointment_date));
+  // Rebooking links: the earlier booking of an appointment, and the later booking made from a completed one.
+  const all = data?.appointments || [];
+  const byId = Object.fromEntries(all.map((a) => [a.id, a]));
+  const rebookedTo = (a) => all.find((x) => Number(x.rebooked_from) === Number(a.id));
+  // Every earlier booking, newest first (stops at a deleted one, or a loop).
+  const previousBookings = (a) => {
+    const out = [];
+    const seen = new Set([a.id]);
+    let p = a?.rebooked_from ? byId[a.rebooked_from] : null;
+    while (p && !seen.has(p.id)) {
+      out.push(p);
+      seen.add(p.id);
+      p = p.rebooked_from ? byId[p.rebooked_from] : null;
+    }
+    return out;
+  };
+
   // Read the value now: React clears the event before a state updater runs.
   const valueOf = (v) => (v && typeof v === 'object' && 'currentTarget' in v ? (v.currentTarget.type === 'checkbox' ? v.currentTarget.checked : v.currentTarget.value) : v);
   const set = (k) => (v) => {
@@ -268,15 +290,19 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
   const noStaff = isAdmin ? 'Me' : 'Admin';
 
   return (
-    <div className="mt-6">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
-        {!hideTitle && (
+    <div className={hideTitle ? '' : 'mt-6'}>
+      {/* hideTitle (side drawer): the drawer's own title shows the name and the Add button. */}
+      {!hideTitle && (
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
           <div className="text-base font-semibold dark:text-white-light">
             Appointments {counts.total > 0 && <span className="text-sm font-normal text-gray-500">({counts.total})</span>}
           </div>
-        )}
-        <Button size="xs" variant="light" leftIcon={<IconCalendarPlus size={14} />} onClick={() => open('add')}>Add Appointment</Button>
-      </div>
+          {/* Main action: solid so it clearly reads as a button; full width on phones. */}
+          <Button size="sm" color="blue" radius="md" leftIcon={<IconCalendarPlus size={18} />} onClick={() => open('add')} className="w-full shadow-sm sm:w-auto">
+            Add Appointment
+          </Button>
+        </div>
+      )}
 
       {error ? (
         <div className="text-sm text-red-600">{error} <Button variant="subtle" size="xs" compact onClick={load}>Try again</Button></div>
@@ -316,6 +342,7 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
                         <Text weight={600} className="break-words">{a.appointment_type || 'Appointment'}</Text>
                         <Badge size="xs" color={STATE[a.state].color} variant={a.state === 'overdue' ? 'filled' : 'light'}>{STATE[a.state].label}</Badge>
                         {a.reschedule_count > 0 && <Badge size="xs" color="gray" variant="outline">Moved {a.reschedule_count}×</Badge>}
+                        {a.rebooked_from && <Badge size="xs" color="violet" variant="outline">Booked again</Badge>}
                       </div>
                       <div className="mt-1 flex items-center gap-1 text-sm">
                         <IconCalendarTime size={14} className="shrink-0 text-gray-500" />
@@ -326,6 +353,12 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
                         <IconUser size={12} className="shrink-0" /> {a.staff_name || noStaff}
                       </div>
                       {meetingLine(a) && <div className="mt-0.5 break-words text-xs text-gray-500">{meetingLine(a)}</div>}
+                      {a.rebooked_from && (
+                        <button type="button" className="mt-0.5 text-left text-xs text-violet-600 hover:underline" onClick={() => open('history', a)}>
+                          {byId[a.rebooked_from] ? `Previous booking: ${fmt(byId[a.rebooked_from].appointment_date)}` : 'Previous booking was deleted'}
+                        </button>
+                      )}
+                      {rebookedTo(a) && <div className="mt-0.5 text-xs text-violet-600">Booked again for {fmt(rebookedTo(a).appointment_date)}</div>}
                     </div>
                     <Menu withinPortal position="bottom-end" shadow="md">
                       <Menu.Target>
@@ -370,6 +403,7 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
                       </>
                     )}
                     {a.state === 'cancelled' && <Button size="xs" variant="light" leftIcon={<IconRefresh size={14} />} onClick={() => open('reschedule', a)}>Reopen with new time</Button>}
+                    {a.state === 'completed' && <Button size="xs" variant="light" color="violet" leftIcon={<IconCalendarPlus size={14} />} onClick={() => open('rebook', a)}>Book again</Button>}
                   </div>
                 </div>
               ))}
@@ -379,9 +413,16 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
       )}
 
       {/* ─── popups ─── */}
-      <Shell opened={k === 'add' || k === 'edit'} onClose={() => setModal(null)} busy={busy} title={k === 'edit' ? 'Edit appointment' : `New appointment${customer.full_name ? ` with ${customer.full_name}` : ''}`}>
+      <Shell opened={k === 'add' || k === 'edit' || k === 'rebook'} onClose={() => setModal(null)} busy={busy} title={k === 'edit' ? 'Edit appointment' : k === 'rebook' ? `Book again${customer.full_name ? ` with ${customer.full_name}` : ''}` : `New appointment${customer.full_name ? ` with ${customer.full_name}` : ''}`}>
         <form onSubmit={submit} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {k === 'add' && (
+          {k === 'rebook' && modal?.appt && (
+            <div className="rounded-md bg-violet-50 p-2 text-sm dark:bg-violet-900/20 sm:col-span-2">
+              Previous booking: <b>{modal.appt.appointment_type || 'Appointment'}</b> on {fmt(modal.appt.appointment_date)}
+              {modal.appt.outcome ? ` · ${modal.appt.outcome}` : ''}
+              <div className="text-xs text-gray-600 dark:text-gray-400">It stays as it is in Completed, with its outcome. This is a new, separate booking.</div>
+            </div>
+          )}
+          {(k === 'add' || k === 'rebook') && (
             <TextInput label="Date & time" type="datetime-local" required min={form.past ? undefined : nowInput()} max={form.past ? nowInput() : undefined} value={form.date || ''} onChange={set('date')} />
           )}
           <Autocomplete label="Purpose" required data={PURPOSES} value={form.purpose || ''} onChange={set('purpose')} placeholder="e.g. Policy review" maxLength={50} withinPortal />
@@ -402,7 +443,7 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
           )}
           {k === 'add' && form.past && <OutcomeFields value={form} onChange={setForm} />}
           {formError && <Text size="sm" color="red" className="sm:col-span-2">{formError}</Text>}
-          <Buttons onCancel={() => setModal(null)} busy={busy} label={k === 'edit' ? 'Save changes' : form.past ? 'Save meeting' : 'Book appointment'} />
+          <Buttons onCancel={() => setModal(null)} busy={busy} label={k === 'edit' ? 'Save changes' : k === 'rebook' ? 'Book again' : form.past ? 'Save meeting' : 'Book appointment'} />
         </form>
       </Shell>
 
@@ -445,6 +486,23 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
       </Shell>
 
       <Shell opened={k === 'history'} onClose={() => setModal(null)} title="Appointment history">
+        {k === 'history' && modal?.appt && previousBookings(modal.appt).length > 0 && (
+          <div className="mb-3">
+            <Text size="sm" weight={600} className="mb-1">Previous bookings</Text>
+            {previousBookings(modal.appt).map((p) => (
+              <div key={p.id} className="mb-2 rounded-md border border-violet-200 p-2 text-sm dark:border-violet-800">
+                <div className="flex flex-wrap items-center gap-2">
+                  <b className="break-words">{p.appointment_type || 'Appointment'}</b>
+                  <Badge size="xs" color={STATE[p.state]?.color || 'gray'} variant="light">{STATE[p.state]?.label || p.status}</Badge>
+                </div>
+                <div className="text-xs text-gray-600 dark:text-gray-400">{fmt(p.appointment_date)} · {p.staff_name || noStaff}{meetingLine(p) ? ` · ${meetingLine(p)}` : ''}</div>
+                {p.outcome && <div className="text-xs">Outcome: <b>{p.outcome}</b>{p.outcome_notes ? ` · ${p.outcome_notes}` : ''}</div>}
+                {p.notes && <div className="whitespace-pre-wrap break-words text-xs text-gray-600 dark:text-gray-400">{p.notes}</div>}
+              </div>
+            ))}
+            <Text size="sm" weight={600} className="mt-3">This booking</Text>
+          </div>
+        )}
         {!history ? (
           <div className="flex justify-center py-4"><Loader size="sm" /></div>
         ) : history.error ? (
@@ -458,7 +516,8 @@ export default function CustomerAppointments({ customer, isAdmin = false, addSig
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <b>{ACTION_LABEL[h.action] || h.action}</b>
                   {h.action === 'rescheduled' && <span className="break-words">{fmt(h.from_date)} → {fmt(h.to_date)}</span>}
-                  {h.action === 'created' && h.to_date && <span>for {fmt(h.to_date)}</span>}
+                  {h.action === 'created' && h.to_date && <span>for {fmt(h.to_date)}{h.details?.rebooked_from && h.from_date ? ` (again, after ${fmt(h.from_date)})` : ''}</span>}
+                  {h.action === 'rebooked' && h.to_date && <span>for {fmt(h.to_date)}</span>}
                   {h.action === 'reassigned' && <span>{h.from_name || noStaff} → {h.to_name || noStaff}</span>}
                 </div>
                 {h.details?.reason && <div className="text-xs text-gray-600">Reason: {h.details.reason}</div>}
