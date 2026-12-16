@@ -29,6 +29,7 @@ export function useProductExpansion() {
   // First product line as a coloured chip, then "+N" for the rest (N = how many more); hovering shows all of them.
   const column = {
     accessor: 'products',
+    sortable: true,
     title: 'Products / Policies',
     render: (record) => {
       const names = productLineNames(record, folderName);

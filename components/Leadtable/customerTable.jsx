@@ -30,6 +30,32 @@ import { buildCustomerColumns, CustomerColumnsModal, useCustomerColumns } from '
 import { useCustomerFolders } from '@/components/customers/customerFolderApi';
 import { IconUserCheck } from '@tabler/icons-react';
 
+/* ─────────── sorting helpers ─────────── */
+const isEmptySort = (v) => v === null || v === undefined || v === '' || Number.isNaN(v);
+const nextApptTime = (c) => {
+  const now = Date.now();
+  const times = (c.appointments || []).map((a) => new Date(a.appointment_date).getTime()).filter((t) => t > now).sort((a, b) => a - b);
+  return times.length ? times[0] : null;
+};
+const nextRenewalTime = (c) => {
+  const today = new Date().setHours(0, 0, 0, 0);
+  const times = (c.products || []).map((p) => (p.renewal_date ? new Date(p.renewal_date).getTime() : NaN)).filter((t) => t >= today).sort((a, b) => a - b);
+  return times.length ? times[0] : null;
+};
+const sortValue = (c, key) => {
+  switch (key) {
+    case 'products': return (c.products || []).length || null;
+    case 'product_lines': return (c.folder_ids || []).length || null;
+    case 'total_premium': {
+      const vals = (c.products || []).map((p) => Number(p.premium)).filter((n) => Number.isFinite(n) && n > 0);
+      return vals.length ? vals.reduce((a, b) => a + b, 0) : null;
+    }
+    case 'next_renewal': return nextRenewalTime(c);
+    case 'next_appointment': return nextApptTime(c);
+    default: return c[key];
+  }
+};
+
 const AVATAR_COLORS = ['blue', 'cyan', 'orange', 'teal', 'pink', 'green'];
 
 const CustomerTable = ({ profile }) => {
@@ -150,11 +176,14 @@ const CustomerTable = ({ profile }) => {
     const filtered = customers.filter(
       (item) => (item.full_name || '').toLowerCase().includes(q) || (item.email || '').toLowerCase().includes(q) || (item.phone_number || '').toLowerCase().includes(q),
     );
+    // Columns that show a computed value sort by that value; empty ones always go to the bottom.
     const sorted = sortBy(filtered, (c) => {
-      const v = c[sortStatus.columnAccessor];
+      const v = sortValue(c, sortStatus.columnAccessor);
       return typeof v === 'string' ? v.trim().toLowerCase() : v;
     });
-    return sortStatus.direction === 'desc' ? sorted.reverse() : sorted;
+    const filled = sorted.filter((c) => !isEmptySort(sortValue(c, sortStatus.columnAccessor)));
+    const empty = sorted.filter((c) => isEmptySort(sortValue(c, sortStatus.columnAccessor)));
+    return [...(sortStatus.direction === 'desc' ? filled.reverse() : filled), ...empty];
   }, [customers, search, sortStatus]);
 
   useEffect(() => {

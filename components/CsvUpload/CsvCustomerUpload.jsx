@@ -10,7 +10,8 @@ import { useMediaQuery } from '@mantine/hooks';
 import { showNotification } from '@mantine/notifications';
 import { IconAlertTriangle, IconDownload, IconFileSpreadsheet, IconHistory } from '@tabler/icons-react';
 import { authHeaders } from '@/utils/authHeaders';
-import { readSpreadsheet, csvBlob, downloadBlob } from '@/utils/spreadsheet';
+import { readSpreadsheet, csvBlob, xlsxBlob, downloadBlob } from '@/utils/spreadsheet';
+import { SHEET_TEMPLATES, templateAliases } from './customerSheetTemplates';
 import ProductLineSelect from '@/components/customers/ProductLineSelect';
 import { errorMessage } from '@/components/customers/useCreateCustomer';
 
@@ -44,7 +45,8 @@ const guessMapping = (fields, headers) => {
   const used = new Set();
   const out = {};
   fields.forEach((f) => {
-    const names = [f.key, f.label, ...(f.aliases || [])].map(norm);
+    const own = productKey(f.key);
+    const names = [f.key, f.label, ...(f.aliases || []), ...templateAliases(f, own || f.key, String(f.folder_name || '').toLowerCase())].map(norm);
     const h = headers.find((x) => !used.has(x) && names.includes(norm(x)));
     if (h) {
       out[f.key] = h;
@@ -71,6 +73,8 @@ const FIELD_EXAMPLE = {
   no_claim_bonus: '10', waiting_period_ends: '01-04-2028', tpa: 'Medi Assist', sum_assured: '10000000', policy_term: '30', premium_paying_term: '20',
   nominee_name: 'Priya Shah', nominee_relation: 'Spouse', riders: 'Accidental death', maturity_date: '01-04-2056', vehicle_number: 'MH01AB1234',
   vehicle_model: 'Maruti Swift', idv: '550000', policy_start_date: '15-06-2026', property_address: 'Flat 12, Andheri, Mumbai',
+  claim_details: 'None', occupation: 'Salaried', cibil_score: '750', loan_account_number: 'LN123456789', loan_amount: '2500000', end_date: '05-01-2036',
+  emi_amount: '24500', bank_name: 'HDFC Bank', emi_tenure: '120',
   institution: 'SBI', receipt_number: 'FD123456789', deposit_amount: '500000', interest_rate: '7.1', maturity_amount: '620000',
 };
 const TYPE_EXAMPLE = { date: '01-04-2026', money: '5000', number: '1', yesno: 'No' };
@@ -247,7 +251,25 @@ const CsvCustomersUpload = ({ opened, onClose, onSuccess, defaultFolderIds = [] 
   const sample = () => {
     const lines = lineNames.map((n) => n.toLowerCase());
     const known = lines.map((n) => LINE_EXAMPLE[n]).filter(Boolean);
-    const row = { ...COMMON_EXAMPLE, ...(known[0] || GENERIC_EXAMPLE) };
+    const exampleRow = { ...COMMON_EXAMPLE, ...(known[0] || GENERIC_EXAMPLE) };
+    // A product line with its own input sheet: same columns and order as that sheet, one example row.
+    const sheetLines = lines.filter((n) => SHEET_TEMPLATES[n]);
+    if (sheetLines.length) {
+      const columns = [];
+      const row = {};
+      sheetLines.forEach((line) => {
+        SHEET_TEMPLATES[line].forEach(([header, target]) => {
+          if (columns.some((c) => c.key === header)) return;
+          columns.push({ key: header, label: header });
+          if (!target) { row[header] = 1; return; }
+          const f = fields.find((x) => (productKey(x.key) ? productKey(x.key) === target && String(x.folder_name || '').toLowerCase() === line : x.key === target));
+          row[header] = f && productKey(f.key) ? exampleValue(f) : exampleRow[target] ?? '';
+        });
+      });
+      downloadBlob(xlsxBlob(columns, [row], 'Customers'), `customers_sample_${fileSlug(lineNames)}.xlsx`);
+      return;
+    }
+    const row = { ...exampleRow };
     fields.forEach((f) => { if (productKey(f.key)) row[f.key] = exampleValue(f); });
     const name = lineNames.length ? `customers_sample_${fileSlug(lineNames)}.csv` : 'customers_sample.csv';
     downloadBlob(csvBlob(fields.map((f) => ({ key: f.key, label: f.label })), [row]), name);

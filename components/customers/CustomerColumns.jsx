@@ -62,15 +62,17 @@ export function buildCustomerColumns(keys, ctx) {
     product_lines: {
       accessor: 'product_lines',
       title: 'Product Lines',
+      sortable: true,
       render: (r) => {
         const names = (r.folder_ids || []).map((id) => ctx.folderName?.[id]).filter(Boolean);
         return names.length ? <div className="max-w-[180px] truncate" title={names.join(', ')}>{names.join(', ')}</div> : dash;
       },
     },
-    total_premium: { accessor: 'total_premium', title: 'Total Premium', render: (r) => { const t = totalPremium(r); return t === null ? dash : money(t); } },
+    total_premium: { accessor: 'total_premium', title: 'Total Premium', sortable: true, render: (r) => { const t = totalPremium(r); return t === null ? dash : money(t); } },
     next_renewal: {
       accessor: 'next_renewal',
       title: 'Next Renewal',
+      sortable: true,
       render: (r) => {
         const d = nextRenewal(r);
         if (!d) return dash;
@@ -87,6 +89,7 @@ export function buildCustomerColumns(keys, ctx) {
     next_appointment: {
       accessor: 'next_appointment',
       title: 'Next Appointment',
+      sortable: true,
       render: (r) => {
         const next = ctx.getNextAppointment?.(r.appointments);
         return next ? (

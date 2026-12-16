@@ -226,7 +226,7 @@ const LeadForm = ({ existingLead }) => {
           value={formData.email}
           onChange={handleInputChange}
           className="form-input w-full"
-          required
+
         />
       </div>
 
