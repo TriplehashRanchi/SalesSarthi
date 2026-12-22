@@ -13,6 +13,7 @@ export const renewalApi = {
   commit: async (body) => (await axios.post(`${base}/import/commit`, body, await h())).data,
   imports: async () => (await axios.get(`${base}/imports`, await h())).data.imports,
   importReport: async (id) => (await axios.get(`${base}/imports/${id}/report`, await h())).data,
+  summary: async (params) => (await axios.get(`${base}/summary`, { ...(await h()), params })).data,
   list: async (params) => (await axios.get(base, { ...(await h()), params })).data,
   get: async (id) => (await axios.get(`${base}/${id}`, await h())).data,
   create: async (body) => (await axios.post(base, body, await h())).data,
@@ -56,3 +57,20 @@ export const leftLabel = (r) => {
 };
 export const STATUS_COLORS = { Pending: 'blue', Paid: 'green', Renewed: 'teal', Overdue: 'red', Other: 'gray' };
 export const CATEGORY_COLORS = { Life: 'violet', Health: 'cyan', General: 'orange' };
+
+// ₹52.4 L, ₹1.2 Cr, ₹8,500: short money for cards.
+export const shortMoney = (n) => {
+  const v = Number(n || 0);
+  if (v >= 10000000) return `₹${(v / 10000000).toFixed(v >= 100000000 ? 0 : 2).replace(/\.?0+$/, '')} Cr`;
+  if (v >= 100000) return `₹${(v / 100000).toFixed(v >= 10000000 ? 0 : 1).replace(/\.0$/, '')} L`;
+  return `₹${v.toLocaleString('en-IN')}`;
+};
+
+// Call and WhatsApp are started by the advisor themselves: nothing is sent to the customer automatically.
+export const callLink = (r) => (r.mobile_number ? `tel:${r.mobile_number}` : null);
+export const whatsappLink = (r) => {
+  if (!r.mobile_number) return null;
+  const first = String(r.customer_name || '').trim().split(/\s+/)[0];
+  const text = `Hello ${first}, this is a reminder that your ${r.insurer} ${r.product_name || 'policy'} (policy no. ${r.policy_number}) is due for renewal on ${showDate(r.due_date)}${r.amount_due ? `. The premium is ${money(r.amount_due)}` : ''}. Please let me know a convenient time to complete it.`;
+  return `https://wa.me/91${r.mobile_number.slice(-10)}?text=${encodeURIComponent(text)}`;
+};

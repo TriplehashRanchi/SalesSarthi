@@ -6,6 +6,7 @@ import { useMediaQuery } from '@mantine/hooks';
 import { showNotification } from '@mantine/notifications';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import { renewalApi, errorText } from './renewalApi';
+import PlanNameInput from '@/components/plans/PlanNameInput';
 
 const EMPTY = { customer_name: '', mobile_number: '', insurer: '', policy_number: '', category: '', product_name: '', due_date: '', amount_due: '', payment_frequency: '', policy_expiry_date: '', advisor_id: '' };
 
@@ -76,10 +77,10 @@ export default function RenewalForm({ opened, onClose, onSaved, renewal = null }
     <Modal opened={opened} onClose={() => !busy && onClose()} title={editing ? 'Edit renewal' : 'Add renewal'} size="lg" centered fullScreen={isPhone}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Customer name" required><input className="form-input w-full" value={form.customer_name} onChange={set('customer_name')} maxLength={100} /></Field>
-        <Field label="Mobile number" hint="Used to match the customer and to contact them."><input className="form-input w-full" inputMode="tel" value={form.mobile_number} onChange={set('mobile_number')} maxLength={20} /></Field>
+        <Field label="Mobile number"><input className="form-input w-full" inputMode="tel" placeholder="10-digit mobile number" value={form.mobile_number} onChange={set('mobile_number')} maxLength={20} /></Field>
         <Field label="Insurance company" required><input className="form-input w-full" value={form.insurer} onChange={set('insurer')} disabled={editing} maxLength={100} /></Field>
         <Field label="Policy number" required><input className="form-input w-full" value={form.policy_number} onChange={set('policy_number')} disabled={editing} maxLength={60} /></Field>
-        <Field label="Insurance type" required hint={editing ? undefined : 'Life renews by instalment. Health and General renew when the policy term ends.'}>
+        <Field label="Insurance type" required>
           <select className="form-select w-full" value={form.category} onChange={set('category')} disabled={editing}>
             <option value="">Choose…</option>
             <option value="Life">Life</option>
@@ -87,9 +88,9 @@ export default function RenewalForm({ opened, onClose, onSaved, renewal = null }
             <option value="General">General</option>
           </select>
         </Field>
-        <Field label="Plan / product"><input className="form-input w-full" value={form.product_name} onChange={set('product_name')} maxLength={150} /></Field>
-        <Field label="Renewal due date" required={!hg} hint={hg ? 'Leave empty to use the policy expiry date.' : undefined}><input type="date" className="form-input w-full" value={form.due_date} onChange={set('due_date')} /></Field>
-        <Field label="Amount due" hint="The actual instalment or renewal premium."><input className="form-input w-full" inputMode="decimal" value={form.amount_due} onChange={set('amount_due')} placeholder="₹" /></Field>
+        <PlanNameInput value={form.product_name} onChange={(v) => setForm((f) => ({ ...f, product_name: v }))} />
+        <Field label={hg ? 'Renewal due date (optional, expiry date is used)' : 'Renewal due date'} required={!hg}><input type="date" className="form-input w-full" value={form.due_date} onChange={set('due_date')} /></Field>
+        <Field label="Amount due"><input className="form-input w-full" inputMode="decimal" value={form.amount_due} onChange={set('amount_due')} placeholder="₹ premium for this instalment / renewal" /></Field>
         {life && (
           <Field label="Payment frequency">
             <select className="form-select w-full" value={form.payment_frequency} onChange={set('payment_frequency')}>

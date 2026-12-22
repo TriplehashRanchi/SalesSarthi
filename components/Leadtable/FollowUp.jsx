@@ -573,7 +573,7 @@ export default function FollowupsCalendar() {
                                 <Text color="dimmed">{new Date(selectedEvent.follow_up_date).toLocaleString()}</Text>
                             </Group>
                             {selectedEvent.notes && (
-                                <Blockquote withBorder p="sm" radius="md">
+                                <Blockquote p="sm" radius="md">
                                     <Text size="sm">{selectedEvent.notes}</Text>
                                 </Blockquote>
                             )}

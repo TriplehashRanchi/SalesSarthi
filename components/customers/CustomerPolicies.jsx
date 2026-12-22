@@ -1,4 +1,5 @@
 'use client';
+import PlanNameInput from '@/components/plans/PlanNameInput';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { ActionIcon, Badge, Button, Modal, NumberInput, Text, TextInput, Textarea } from '@mantine/core';
@@ -91,7 +92,7 @@ function PolicyModal({ customerId, policy, details = {}, onClose, onSaved }) {
         <div className="min-w-0 empty:hidden sm:col-span-2">
           <ProductFieldsInputs folderIds={form.folder_ids} value={form.product_fields} onChange={(next) => setForm((f) => ({ ...f, product_fields: next }))} idPrefix={`pol-${editing ? policy.id : 'new'}`} />
         </div>
-        <TextInput label="Product name" value={form.product_name} onChange={set('product_name')} maxLength={100} />
+        <PlanNameInput label="Product name" value={form.product_name} onChange={set('product_name')} />
         <TextInput label="Company" value={form.company_name} onChange={set('company_name')} maxLength={100} />
         <TextInput label="Policy number" value={form.policy_number} onChange={set('policy_number')} maxLength={50} />
         <TextInput label="Renewal date" type="date" value={form.renewal_date} onChange={set('renewal_date')} />

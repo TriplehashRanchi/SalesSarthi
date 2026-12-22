@@ -5,7 +5,7 @@ import { Badge, Button, Loader, Modal, Text } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { showNotification } from '@mantine/notifications';
 import { IconAlertTriangle } from '@tabler/icons-react';
-import { renewalApi, errorText, money, showDate, showDateTime, leftLabel, STATUS_COLORS, CATEGORY_COLORS, FIELD_LABELS } from './renewalApi';
+import { renewalApi, errorText, money, showDate, showDateTime, leftLabel, callLink, whatsappLink, STATUS_COLORS, CATEGORY_COLORS, FIELD_LABELS } from './renewalApi';
 
 const METHODS = [
   ['insurer_receipt', 'Receipt or acknowledgement from the insurer'],
@@ -36,10 +36,6 @@ const describe = (e) => {
   }
 };
 
-// The advisor reads and sends this themselves: nothing is sent to the customer automatically.
-const whatsappText = (r) =>
-  `Hello ${String(r.customer_name || '').trim().split(/\s+/)[0]}, this is a reminder that your ${r.insurer} ${r.product_name || 'policy'} (policy no. ${r.policy_number}) is due for renewal on ${showDate(r.due_date)}${r.amount_due ? `. The premium is ${money(r.amount_due)}` : ''}. Please let me know a convenient time to complete it.`;
-
 function Row({ label, children }) {
   return (
     <div className="min-w-0 border-b border-gray-100 py-2 dark:border-gray-800">
@@ -49,9 +45,10 @@ function Row({ label, children }) {
   );
 }
 
-export default function RenewalDetail({ renewalId, version = 0, onClose, onChanged, onEdit }) {
+export default function RenewalDetail({ renewalId, version = 0, onClose, onChanged, onEdit, onBook, hidden = false }) {
   const isPhone = useMediaQuery('(max-width: 639px)');
-  const opened = !!renewalId;
+  // Hidden (not unloaded) while the edit form is open: two stacked popups trap focus and freeze the screen.
+  const opened = !!renewalId && !hidden;
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -61,6 +58,8 @@ export default function RenewalDetail({ renewalId, version = 0, onClose, onChang
   const load = useCallback(async () => {
     if (!renewalId) return;
     try { setData(await renewalApi.get(renewalId)); setError(''); } catch (err) { setError(errorText(err, 'Could not open this renewal. Please try again.')); }
+    // version: reloads this renewal after it was edited elsewhere
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [renewalId, version]);
   useEffect(() => { setData(null); setPaying(false); setError(''); load(); }, [load]);
 
@@ -170,16 +169,17 @@ export default function RenewalDetail({ renewalId, version = 0, onClose, onChang
               </div>
             </div>
           ) : (
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-              {canConfirm && <Button color="green" onClick={startPay} disabled={busy}>{r.status === 'Paid' ? 'Confirm renewal' : 'Confirm payment'}</Button>}
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap [&>*]:w-full sm:[&>*]:w-auto">
+              {canConfirm && <Button color="green" className="col-span-2 sm:col-span-1" onClick={startPay} disabled={busy}>{r.status === 'Paid' ? 'Confirm renewal' : 'Confirm payment'}</Button>}
               <Button variant="default" onClick={() => onEdit?.(r)} disabled={busy}>Edit details</Button>
+              {r.customer_id && onBook && <Button variant="default" onClick={() => onBook(r)} disabled={busy}>Book appointment</Button>}
               {r.mobile_number && (
                 <>
-                  <Button component="a" href={`tel:${r.mobile_number}`} variant="default">Call</Button>
-                  <Button component="a" href={`https://wa.me/91${r.mobile_number.slice(-10)}?text=${encodeURIComponent(whatsappText(r))}`} target="_blank" rel="noopener noreferrer" variant="default">WhatsApp</Button>
+                  <Button component="a" href={callLink(r)} variant="default">Call</Button>
+                  <Button component="a" href={whatsappLink(r)} target="_blank" rel="noopener noreferrer" variant="default">WhatsApp</Button>
                 </>
               )}
-              {r.status === 'Pending' && <Button variant="subtle" disabled={busy} onClick={() => run(() => renewalApi.signal(r.id, 'promise_to_pay', ''), 'Saved. It is still unpaid until you confirm the payment.')}>Customer promised to pay</Button>}
+              {r.status === 'Pending' && <Button variant="light" color="gray" className="col-span-2" disabled={busy} onClick={() => run(() => renewalApi.signal(r.id, 'promise_to_pay', ''), 'Saved. It is still unpaid until you confirm the payment.')}>Customer promised to pay</Button>}
             </div>
           )}
 

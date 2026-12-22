@@ -15,6 +15,7 @@ import CustomerPolicies from '@/components/customers/CustomerPolicies';
 import CustomerHistory from '@/components/customers/CustomerHistory';
 import AssignCustomersModal from '@/components/customers/AssignCustomersModal';
 import CustomerOverview from '@/components/customers/CustomerOverview';
+import CustomerOpportunities from '@/components/opportunities/CustomerOpportunities';
 
 const fmtDate = (v) => {
     if (!v) return '';
@@ -145,6 +146,7 @@ const ViewCustomer = () => {
                 <CustomerPolicies customer={customer} editable editPath={`/edit-customer/${customer.id}`} addSignal={addProduct} onChanged={refreshOverview} />
             </div>
 
+            <CustomerOpportunities customerId={customer.id} />
             <CustomerAppointments customer={customer} isAdmin={true} addSignal={addAppointment} onChange={refreshOverview} />
             <CustomerDocuments customer={customer} isAdmin={true} onChange={refreshOverview} />
             <CustomerTimeline customer={customer} reloadKey={overviewKey} onCallSaved={refreshOverview} />

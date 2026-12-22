@@ -20,7 +20,7 @@ import { releasePushOnLogout } from './push';
 import { showNotification } from '@mantine/notifications'; // 👈 Import Mantine's notification system
 
 // ── DEBUG SWITCH ─────────────────────────────────────────────
-const DEBUG_AUTH = true;       // set to false when done
+const DEBUG_AUTH = true;       // set to false when done  
 // ────────────────────────────────────────────────────────────
 
 // Put YOUR Web OAuth Client ID (from Google Cloud):
@@ -28,6 +28,7 @@ const WEB_CLIENT_ID =
   "1015570195056-o6afslncovbr4960a7oaqh96irop4jr6.apps.googleusercontent.com";
 
 // Ensure Google chooses account each time on web
+
 try {
   googleProvider.setCustomParameters?.({ prompt: "select_account" });
 } catch {}

@@ -1,5 +1,6 @@
 'use client';
 
+import PlanNameInput from '@/components/plans/PlanNameInput';
 import { useState, useEffect } from 'react';
 import Swal from 'sweetalert2';
 import ProductLineSelect from '@/components/customers/ProductLineSelect';
@@ -242,14 +243,7 @@ const CustomerForm = ({ customerData, onSubmit, hideTitle = false }) => {
         </div>
 
         <div className="min-w-0 max-sm:order-1">
-          <label className="block text-sm font-medium text-gray-700 mb-1">Product Name</label>
-          <input
-            type="text"
-            name="product_name"
-            value={formData.product_name}
-            onChange={handleInputChange}
-            className="form-input w-full"
-          />
+          <PlanNameInput label="Product Name" value={formData.product_name} onChange={(v) => setFormData((f) => ({ ...f, product_name: v }))} />
         </div>
 
         <div className="min-w-0 max-sm:order-1">

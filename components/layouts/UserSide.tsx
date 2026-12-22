@@ -38,7 +38,7 @@ import IconLaptop from '../icon/icon-laptop';
 import IconNotes from '../icon/icon-notes';
 import IconUserPlus from '../icon/icon-user-plus';
 import IconUsersGroup from '../icon/icon-users-group';
-import { IconAccessPoint, IconAccessPointOff, IconHistory } from '@tabler/icons-react';
+import { IconAccessPoint, IconAccessPointOff, IconHistory, IconBuildingBank, IconCoins, IconCrown, IconTargetArrow } from '@tabler/icons-react';
 import { getAuth, signOut } from 'firebase/auth';
 import IconLogout from '../icon/icon-logout';
 import { useAuth } from '@/context/AuthContext';
@@ -231,10 +231,36 @@ const UserSide = () => {
                                 </Link>
                             </li>
                             <li className="menu nav-item">
+                                <Link href="/useropportunities">
+                                    <div className="flex items-center">
+                                        <IconTargetArrow className="shrink-0 group-hover:!text-primary" />
+                                        <span className="text-black ltr:pl-3 rtl:pr-3 dark:text-[#506690] dark:group-hover:text-white-dark">{t('My Opportunities')}</span>
+                                    </div>
+                                </Link>
+                            </li>
+                            <li className="menu nav-item">
                                 <Link href="/userrenewals">
                                     <div className="flex items-center">
                                         <IconNotes className="shrink-0 group-hover:!text-primary" />
                                         <span className="text-black ltr:pl-3 rtl:pr-3 dark:text-[#506690] dark:group-hover:text-white-dark">{t('Renewals')}</span>
+                                    </div>
+                                </Link>
+                            </li>
+                            <li className="menu nav-item">
+                                <Link href="/usercredit-solutions">
+                                    <div className="flex items-center">
+                                        <IconBuildingBank className="shrink-0 group-hover:!text-primary" />
+                                        <span className="text-black ltr:pl-3 rtl:pr-3 dark:text-[#506690] dark:group-hover:text-white-dark">{t('Credit Solutions')}</span>
+                                        <IconCrown size={16} className="ml-2 shrink-0 text-amber-500" />
+                                    </div>
+                                </Link>
+                            </li>
+                            <li className="menu nav-item">
+                                <Link href="/userwealth-solutions">
+                                    <div className="flex items-center">
+                                        <IconCoins className="shrink-0 group-hover:!text-primary" />
+                                        <span className="text-black ltr:pl-3 rtl:pr-3 dark:text-[#506690] dark:group-hover:text-white-dark">{t('Wealth Solutions')}</span>
+                                        <IconCrown size={16} className="ml-2 shrink-0 text-amber-500" />
                                     </div>
                                 </Link>
                             </li>

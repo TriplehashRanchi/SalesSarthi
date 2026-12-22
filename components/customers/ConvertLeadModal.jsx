@@ -1,4 +1,5 @@
 'use client';
+import PlanNameInput from '@/components/plans/PlanNameInput';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Modal, TextInput, Textarea, Select, Button, Group, Text, Loader } from '@mantine/core';
@@ -195,7 +196,7 @@ export default function ConvertLeadModal({ lead, prefill, onClose, onConverted, 
             <Select label="Gender" placeholder="Select" data={['Male', 'Female']} value={form.gender || null} onChange={set('gender')} clearable withinPortal />
             <TextInput label="Date of Birth" type="date" value={form.date_of_birth} onChange={set('date_of_birth')} />
             <TextInput label="Company Name" value={form.company_name} onChange={set('company_name')} />
-            <TextInput label="Product Name" placeholder="e.g. Term plan" value={form.product_name} onChange={set('product_name')} />
+            <PlanNameInput label="Product Name" value={form.product_name} onChange={set('product_name')} />
             <TextInput label="Policy Number" value={form.policy_number} onChange={set('policy_number')} />
             <TextInput label="Premium" type="number" min={0} value={form.premium} onChange={set('premium')} />
             <TextInput label="Coverage Amount" type="number" min={0} value={form.coverage_amount} onChange={set('coverage_amount')} />

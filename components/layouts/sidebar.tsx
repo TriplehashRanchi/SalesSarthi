@@ -28,6 +28,9 @@ import {
     IconBrandFunimation,
     IconBrandVisualStudio,
     IconBrandWhatsappFilled,
+    IconBuildingBank,
+    IconCoins,
+    IconCrown,
     IconCubeSend,
     IconCursorText,
     IconForms,
@@ -264,10 +267,35 @@ const Sidebar = () => {
                                         </li>
 
                                         <li>
+                                            <Link href="/opportunities">{t('My Opportunities')}</Link>
+                                        </li>
+
+                                        <li>
                                             <Link href="/renewals">{t('Renewals')}</Link>
                                         </li>
                                     </ul>
                                 </AnimateHeight>
+                            </li>
+
+
+                            <li className="menu nav-item">
+                                <Link href="/credit-solutions">
+                                    <div className="flex items-center">
+                                        <IconBuildingBank className="shrink-0 group-hover:!text-primary" />
+                                        <span className="text-black ltr:pl-3 rtl:pr-3 dark:text-[#506690] dark:group-hover:text-white-dark">{t('Credit Solutions')}</span>
+                                        <IconCrown size={16} className="ml-2 shrink-0 text-amber-500" />
+                                    </div>
+                                </Link>
+                            </li>
+
+                            <li className="menu nav-item">
+                                <Link href="/wealth-solutions">
+                                    <div className="flex items-center">
+                                        <IconCoins className="shrink-0 group-hover:!text-primary" />
+                                        <span className="text-black ltr:pl-3 rtl:pr-3 dark:text-[#506690] dark:group-hover:text-white-dark">{t('Wealth Solutions')}</span>
+                                        <IconCrown size={16} className="ml-2 shrink-0 text-amber-500" />
+                                    </div>
+                                </Link>
                             </li>
 
                             {/* <li className="menu nav-item">
