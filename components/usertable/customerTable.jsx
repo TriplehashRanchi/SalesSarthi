@@ -1,5 +1,6 @@
 'use client';
 
+import useSortStatus from '@/hooks/useSortStatus';
 import { DataTable } from 'mantine-datatable';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
@@ -19,7 +20,7 @@ const CustomerTable = () => {
     const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
     const [recordsData, setRecordsData] = useState(customers);
     const [search, setSearch] = useState('');
-    const [sortStatus, setSortStatus] = useState({
+    const [sortStatus, setSortStatus, onSortStatusChange] = useSortStatus({
         columnAccessor: 'full_name',
         direction: 'asc',
     });
@@ -161,7 +162,7 @@ const CustomerTable = () => {
                     recordsPerPageOptions={PAGE_SIZES}
                     onRecordsPerPageChange={setPageSize}
                     sortStatus={sortStatus}
-                    onSortStatusChange={setSortStatus}
+                    onSortStatusChange={onSortStatusChange}
                 />
             </div>
             

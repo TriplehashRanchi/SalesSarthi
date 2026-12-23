@@ -1,6 +1,7 @@
 // src/components/AppointmentTable.jsx
 'use client';
 
+import useSortStatus from '@/hooks/useSortStatus';
 import { DataTable } from 'mantine-datatable';
 import { useEffect, useState, useMemo } from 'react';
 import axios from 'axios';
@@ -40,15 +41,15 @@ const AppointmentTable = () => {
     // State for each tab's table
     const [upcomingPage, setUpcomingPage] = useState(1);
     const [upcomingPageSize, setUpcomingPageSize] = useState(PAGE_SIZES[0]);
-    const [upcomingSortStatus, setUpcomingSortStatus] = useState({ columnAccessor: 'appointment_date', direction: 'asc' });
+    const [upcomingSortStatus, setUpcomingSortStatus, onUpcomingSortStatusChange] = useSortStatus({ columnAccessor: 'appointment_date', direction: 'asc' });
 
     const [completedPage, setCompletedPage] = useState(1);
     const [completedPageSize, setCompletedPageSize] = useState(PAGE_SIZES[0]);
-    const [completedSortStatus, setCompletedSortStatus] = useState({ columnAccessor: 'appointment_date', direction: 'desc' });
+    const [completedSortStatus, setCompletedSortStatus, onCompletedSortStatusChange] = useSortStatus({ columnAccessor: 'appointment_date', direction: 'desc' });
 
     const [pastMissedPage, setPastMissedPage] = useState(1);
     const [pastMissedPageSize, setPastMissedPageSize] = useState(PAGE_SIZES[0]);
-    const [pastMissedSortStatus, setPastMissedSortStatus] = useState({ columnAccessor: 'appointment_date', direction: 'desc' });
+    const [pastMissedSortStatus, setPastMissedSortStatus, onPastMissedSortStatusChange] = useSortStatus({ columnAccessor: 'appointment_date', direction: 'desc' });
 
     const [selectedAppointment, setSelectedAppointment] = useState(null);
     const [openDrawer, setOpenDrawer] = useState(false);
@@ -281,7 +282,7 @@ const AppointmentTable = () => {
                     {/* Desktop View - Table */}
                     <div className="hidden md:block">
                         {upcomingAppointments.length === 0 && !loading ? <EmptyState mood="sleepy" title="No upcoming appointments" hint="Nothing is scheduled ahead right now." /> : (
-                        <DataTable highlightOnHover verticalSpacing="sm" className="table-hover whitespace-nowrap" records={paginatedUpcoming} columns={commonColumns} totalRecords={upcomingAppointments.length} recordsPerPage={upcomingPageSize} page={upcomingPage} onPageChange={setUpcomingPage} recordsPerPageOptions={PAGE_SIZES} onRecordsPerPageChange={handlePageSizeChange(setUpcomingPageSize, setUpcomingPage)} sortStatus={upcomingSortStatus} onSortStatusChange={setUpcomingSortStatus} minHeight={120} paginationColor="blue" noRecordsText="No upcoming appointments found" fetching={loading} />
+                        <DataTable highlightOnHover verticalSpacing="sm" className="table-hover whitespace-nowrap" records={paginatedUpcoming} columns={commonColumns} totalRecords={upcomingAppointments.length} recordsPerPage={upcomingPageSize} page={upcomingPage} onPageChange={setUpcomingPage} recordsPerPageOptions={PAGE_SIZES} onRecordsPerPageChange={handlePageSizeChange(setUpcomingPageSize, setUpcomingPage)} sortStatus={upcomingSortStatus} onSortStatusChange={onUpcomingSortStatusChange} minHeight={120} paginationColor="blue" noRecordsText="No upcoming appointments found" fetching={loading} />
                         )}
                     </div>
                 </Tabs.Panel>
@@ -296,7 +297,7 @@ const AppointmentTable = () => {
                     {/* Desktop View - Table */}
                     <div className="hidden md:block">
                         {completedAppointments.length === 0 && !loading ? <EmptyState mood="done" title="No completed appointments" hint="Appointments you mark as completed will show up here." /> : (
-                        <DataTable highlightOnHover verticalSpacing="sm" className="table-hover whitespace-nowrap" records={paginatedCompleted} columns={commonColumns} totalRecords={completedAppointments.length} recordsPerPage={completedPageSize} page={completedPage} onPageChange={setCompletedPage} recordsPerPageOptions={PAGE_SIZES} onRecordsPerPageChange={handlePageSizeChange(setCompletedPageSize, setCompletedPage)} sortStatus={completedSortStatus} onSortStatusChange={setCompletedSortStatus} minHeight={120} paginationColor="blue" noRecordsText="No completed appointments found" fetching={loading} />
+                        <DataTable highlightOnHover verticalSpacing="sm" className="table-hover whitespace-nowrap" records={paginatedCompleted} columns={commonColumns} totalRecords={completedAppointments.length} recordsPerPage={completedPageSize} page={completedPage} onPageChange={setCompletedPage} recordsPerPageOptions={PAGE_SIZES} onRecordsPerPageChange={handlePageSizeChange(setCompletedPageSize, setCompletedPage)} sortStatus={completedSortStatus} onSortStatusChange={onCompletedSortStatusChange} minHeight={120} paginationColor="blue" noRecordsText="No completed appointments found" fetching={loading} />
                         )}
                     </div>
                 </Tabs.Panel>
@@ -311,7 +312,7 @@ const AppointmentTable = () => {
                     {/* Desktop View - Table */}
                     <div className="hidden md:block">
                         {pastMissedAppointments.length === 0 && !loading ? <EmptyState mood="happy" title="No past or missed appointments" hint="Nothing was missed. Nice work!" /> : (
-                        <DataTable highlightOnHover verticalSpacing="sm" className="table-hover whitespace-nowrap" records={paginatedPastMissed} columns={commonColumns} totalRecords={pastMissedAppointments.length} recordsPerPage={pastMissedPageSize} page={pastMissedPage} onPageChange={setPastMissedPage} recordsPerPageOptions={PAGE_SIZES} onRecordsPerPageChange={handlePageSizeChange(setPastMissedPageSize, setPastMissedPage)} sortStatus={pastMissedSortStatus} onSortStatusChange={setPastMissedSortStatus} minHeight={120} paginationColor="blue" noRecordsText="No past due or missed appointments found" fetching={loading} />
+                        <DataTable highlightOnHover verticalSpacing="sm" className="table-hover whitespace-nowrap" records={paginatedPastMissed} columns={commonColumns} totalRecords={pastMissedAppointments.length} recordsPerPage={pastMissedPageSize} page={pastMissedPage} onPageChange={setPastMissedPage} recordsPerPageOptions={PAGE_SIZES} onRecordsPerPageChange={handlePageSizeChange(setPastMissedPageSize, setPastMissedPage)} sortStatus={pastMissedSortStatus} onSortStatusChange={onPastMissedSortStatusChange} minHeight={120} paginationColor="blue" noRecordsText="No past due or missed appointments found" fetching={loading} />
                         )}
                     </div>
                 </Tabs.Panel>

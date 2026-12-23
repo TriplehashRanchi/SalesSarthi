@@ -1,5 +1,6 @@
 'use client';
 
+import useSortStatus from '@/hooks/useSortStatus';
 import { authHeaders } from '@/utils/authHeaders';
 import { DataTable } from 'mantine-datatable';
 import { useEffect, useState } from 'react';
@@ -23,7 +24,7 @@ const LeadTable = ({userId}) => {
     const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
     const [recordsData, setRecordsData] = useState(leads);
     const [search, setSearch] = useState('');
-    const [sortStatus, setSortStatus] = useState({
+    const [sortStatus, setSortStatus, onSortStatusChange] = useSortStatus({
         columnAccessor: 'full_name',
         direction: 'asc',
     });
@@ -356,7 +357,7 @@ const LeadTable = ({userId}) => {
                     recordsPerPageOptions={PAGE_SIZES}
                     onRecordsPerPageChange={setPageSize}
                     sortStatus={sortStatus}
-                    onSortStatusChange={setSortStatus}
+                    onSortStatusChange={onSortStatusChange}
                     paginationText={({ from, to, totalRecords }) => `Showing ${from} to ${to} of ${totalRecords} entries`}
                 />
             </div>

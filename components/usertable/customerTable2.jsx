@@ -1,5 +1,6 @@
 'use client';
 
+import useSortStatus from '@/hooks/useSortStatus';
 import { DataTable } from 'mantine-datatable';
 import { useProductExpansion, productsSummary } from '@/components/customers/CustomerProductsRow';
 import { useEffect, useMemo, useState, useRef } from 'react';
@@ -32,7 +33,7 @@ const CustomerTable = () => {
     const [recordsData, setRecordsData] = useState(customers);
     const [search, setSearch] = useState('');
     // Newest first: a customer just added or converted from a lead shows at the top.
-    const [sortStatus, setSortStatus] = useState({
+    const [sortStatus, setSortStatus, onSortStatusChange] = useSortStatus({
         columnAccessor: 'recent_at',
         direction: 'desc',
     });
@@ -202,7 +203,7 @@ const CustomerTable = () => {
                     recordsPerPageOptions={PAGE_SIZES}
                     onRecordsPerPageChange={setPageSize}
                     sortStatus={sortStatus}
-                    onSortStatusChange={setSortStatus}
+                    onSortStatusChange={onSortStatusChange}
                 />
             </div>
 

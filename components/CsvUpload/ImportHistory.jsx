@@ -6,6 +6,7 @@
 //   - export the complete / filtered history or only the selected rows, as CSV or Excel
 //   - "files will be deleted in 3 days" notices
 // Deleting files never deletes the history row or any imported lead.
+import useSortStatus from '@/hooks/useSortStatus';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
@@ -75,7 +76,7 @@ const ImportHistory = ({ backHref }) => {
     const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
-    const [sortStatus, setSortStatus] = useState({ columnAccessor: 'created_at', direction: 'desc' });
+    const [sortStatus, setSortStatus, onSortStatusChange] = useSortStatus({ columnAccessor: 'created_at', direction: 'desc' });
     const [search, setSearch] = useState('');
     const [q, setQ] = useState('');
     const [range, setRange] = useState([null, null]);
@@ -382,7 +383,7 @@ const ImportHistory = ({ backHref }) => {
                     idAccessor="id"
                     noRecordsText={hasFilters ? 'No uploads match these filters' : 'No CSV uploads yet'}
                     sortStatus={sortStatus}
-                    onSortStatusChange={setSortStatus}
+                    onSortStatusChange={onSortStatusChange}
                     totalRecords={total}
                     recordsPerPage={pageSize}
                     page={page}

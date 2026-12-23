@@ -1,4 +1,5 @@
 'use client';
+import useSortStatus from '@/hooks/useSortStatus';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { DataTable } from 'mantine-datatable';
@@ -189,7 +190,7 @@ function FolderCustomerList({ folder, isAdmin, onChanged, onBack }) {
   const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
   const [csvOpen, setCsvOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [sortStatus, setSortStatus] = useState({ columnAccessor: 'added_at', direction: 'desc' });
+  const [sortStatus, setSortStatus, onSortStatusChange] = useSortStatus({ columnAccessor: 'added_at', direction: 'desc' });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -307,7 +308,7 @@ function FolderCustomerList({ folder, isAdmin, onChanged, onBack }) {
           rowStyle={() => ({ cursor: 'pointer' })}
           records={pageRows}
           sortStatus={sortStatus}
-          onSortStatusChange={setSortStatus}
+          onSortStatusChange={onSortStatusChange}
           columns={[
             {
               accessor: 'full_name',

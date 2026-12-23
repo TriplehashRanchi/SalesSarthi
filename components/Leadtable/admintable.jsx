@@ -1,5 +1,6 @@
 'use client';
 
+import useSortStatus from '@/hooks/useSortStatus';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ActionIcon, Avatar, Button, Loader, Card, Grid, Text, Title, Badge, Menu, TextInput, Select, Modal, Group, NumberInput, Tooltip } from '@mantine/core';
@@ -31,7 +32,7 @@ const AdminTable = () => {
 
     const [recordsData, setRecordsData] = useState([]);
     const [filteredTotal, setFilteredTotal] = useState(0);
-    const [sortStatus, setSortStatus] = useState({ columnAccessor: 'name', direction: 'asc' });
+    const [sortStatus, setSortStatus, onSortStatusChange] = useSortStatus({ columnAccessor: 'name', direction: 'asc' });
     const [openModal, setOpenModal] = useState(false);
     const [viewAdmin, setViewAdmin] = useState(null); // admin shown in the details drawer
 
@@ -484,7 +485,7 @@ const AdminTable = () => {
                     }}
                     sortStatus={sortStatus}
                     onSortStatusChange={(next) => {
-                        setSortStatus(next);
+                        onSortStatusChange(next);
                         setPage(1);
                     }}
                     recordsPerPageOptions={[10, 20, 50, 100]}

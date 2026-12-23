@@ -1,5 +1,6 @@
 'use client';
 
+import useSortStatus from '@/hooks/useSortStatus';
 import { DataTable } from 'mantine-datatable';
 import ConvertLeadModal from '@/components/customers/ConvertLeadModal';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -70,7 +71,7 @@ const LeadTable = ({ profile, userId }) => {
     const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
 
     const [search, setSearch] = useState('');
-    const [sortStatus, setSortStatus] = useState({ columnAccessor: 'created_at', direction: 'desc' });
+    const [sortStatus, setSortStatus, onSortStatusChange] = useSortStatus({ columnAccessor: 'created_at', direction: 'desc' });
 
     const [showDrawer, setShowDrawer] = useState(false);
     const [selectedLead, setSelectedLead] = useState(null);
@@ -1191,7 +1192,7 @@ const LeadTable = ({ profile, userId }) => {
                         setPage(1);
                     }}
                     sortStatus={sortStatus}
-                    onSortStatusChange={setSortStatus}
+                    onSortStatusChange={onSortStatusChange}
                     minHeight={120}
                     noRecordsText="No leads found"
                     fetching={showLoader}

@@ -1,5 +1,6 @@
 'use client';
 
+import useSortStatus from '@/hooks/useSortStatus';
 import { useEffect, useState, useMemo } from 'react';
 import axios from 'axios';
 import sortBy from 'lodash/sortBy';
@@ -38,7 +39,7 @@ const CheckupHistory = () => {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [dateRange, setDateRange] = useState({ from: '', to: '' });
-  const [sortStatus, setSortStatus] = useState({
+  const [sortStatus, setSortStatus, onSortStatusChange] = useSortStatus({
     columnAccessor: 'checkupDate',
     direction: 'desc',
   });
@@ -381,7 +382,7 @@ const CheckupHistory = () => {
           records={records}
           columns={columns}
           sortStatus={sortStatus}
-          onSortStatusChange={setSortStatus}
+          onSortStatusChange={onSortStatusChange}
           minHeight={200}
           fetching={loading}
           noRecordsText="No checkup history found"
