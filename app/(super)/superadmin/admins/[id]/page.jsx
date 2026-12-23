@@ -14,6 +14,7 @@ const ADD_ONS = [
   { code: 'BUSINESS_KUNDLI', label: 'Business Kundli', description: 'Playbook, repair plan, and PDF reports.' },
   { code: 'FINANCIAL_KUNDLI', label: 'Financial Kundli', description: 'Financial diagnostic engine and exports.' },
   { code: 'RAG_DASHBOARD', label: 'RAG Agent Dashboard', description: 'Agent health tracking and risk insights.' },
+  { code: 'SAARTHI_ELITE', label: 'Ask Saarthi AI (Elite)', description: '300 AI requests a month and business performance analysis.' },
 ];
 
 const AdminDetailsPage = () => {

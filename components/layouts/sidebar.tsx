@@ -37,6 +37,7 @@ import {
     IconHistory,
     IconLeafOff,
     IconReport,
+    IconSparkles,
     IconSettings,
     IconSpherePlus,
     IconUserCheck,
@@ -192,6 +193,15 @@ const Sidebar = () => {
                                         </li> 
                                     </ul>
                                 </AnimateHeight> */}
+                            </li>
+
+                            <li className="menu nav-item">
+                                <Link href="/ask-saarthi">
+                                    <div className="flex items-center">
+                                        <IconSparkles className="shrink-0 group-hover:!text-primary" />
+                                        <span className="text-black ltr:pl-3 rtl:pr-3 dark:text-[#506690] dark:group-hover:text-white-dark">{t('Ask Saarthi AI')}</span>
+                                    </div>
+                                </Link>
                             </li>
 
                             <li className="menu nav-item">

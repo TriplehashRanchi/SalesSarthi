@@ -38,7 +38,7 @@ import IconLaptop from '../icon/icon-laptop';
 import IconNotes from '../icon/icon-notes';
 import IconUserPlus from '../icon/icon-user-plus';
 import IconUsersGroup from '../icon/icon-users-group';
-import { IconAccessPoint, IconAccessPointOff, IconHistory, IconBuildingBank, IconCoins, IconCrown, IconTargetArrow } from '@tabler/icons-react';
+import { IconAccessPoint, IconAccessPointOff, IconHistory, IconBuildingBank, IconCoins, IconSparkles, IconCrown, IconTargetArrow } from '@tabler/icons-react';
 import { getAuth, signOut } from 'firebase/auth';
 import IconLogout from '../icon/icon-logout';
 import { useAuth } from '@/context/AuthContext';
@@ -198,6 +198,15 @@ const UserSide = () => {
                                     </Link>
                                 </li>
                             )}
+                            <li className="menu nav-item">
+                                <Link href="/userask-saarthi">
+                                    <div className="flex items-center">
+                                        <IconSparkles className="shrink-0 group-hover:!text-primary" />
+                                        <span className="text-black ltr:pl-3 rtl:pr-3 dark:text-[#506690] dark:group-hover:text-white-dark">{t('Ask Saarthi AI')}</span>
+                                    </div>
+                                </Link>
+                            </li>
+
                             <li className="menu nav-item">
                                 <Link href="/userleadtable">
                                     <div className="flex items-center">
