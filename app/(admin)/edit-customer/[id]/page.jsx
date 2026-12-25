@@ -7,6 +7,7 @@ import { IconArrowLeft } from '@tabler/icons-react';
 import axios from 'axios';
 import { authHeaders } from '@/utils/authHeaders';
 import CustomerForm from '@/components/forms/customerform';
+import CustomerPolicies from '@/components/customers/CustomerPolicies';
 
 const EditCustomer = () => {
     const { id } = useParams();
@@ -62,6 +63,7 @@ const EditCustomer = () => {
                 </Button>
             </div>
             <CustomerForm customerData={customerData} onSubmit={handleUpdateCustomer} />
+            <CustomerPolicies customer={customerData} editable />
         </div>
     );
 };

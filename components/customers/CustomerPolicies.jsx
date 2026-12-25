@@ -11,6 +11,7 @@ import { errorMessage } from './useCreateCustomer';
 import ProductLineSelect from './ProductLineSelect';
 import ProductFieldsInputs, { describeDetails, detailsForRef, missingRequired, useProductFields } from './ProductFields';
 import { useCustomerFolders } from './customerFolderApi';
+import { customerStatusOptions, normalizeCustomerStatus } from '@/utils/customerStatus';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -28,7 +29,7 @@ const money = (v) => (v === null || v === undefined || v === '' ? '' : `₹${Num
 
 const SOURCE_LABEL = { merge: 'From merged record', csv: 'From CSV upload', lead: 'From lead', add_product: 'Added product' };
 
-const EMPTY = { folder_ids: [], company_name: '', product_name: '', policy_number: '', premium: '', coverage_amount: '', renewal_date: '', notes: '' };
+const EMPTY = { folder_ids: [], company_name: '', product_name: '', policy_number: '', premium: '', coverage_amount: '', renewal_date: '', status: 'Active', notes: '' };
 
 // Add / edit one policy record. Nothing on the customer's own saved details changes.
 // details: this product's saved product-specific values ({ folderId: { key: value } }).
@@ -46,6 +47,7 @@ function PolicyModal({ customerId, policy, details = {}, onClose, onSaved }) {
           premium: policy.premium ?? '',
           coverage_amount: policy.coverage_amount ?? '',
           renewal_date: toDateInput(policy.renewal_date),
+          status: policy.status || '', // policies saved before they had a status stay without one until it is chosen
           notes: policy.notes || '',
           product_fields: details,
         }
@@ -98,6 +100,13 @@ function PolicyModal({ customerId, policy, details = {}, onClose, onSaved }) {
         <TextInput label="Renewal date" type="date" value={form.renewal_date} onChange={set('renewal_date')} />
         <NumberInput label="Premium (₹)" value={form.premium === '' ? undefined : Number(form.premium)} onChange={(v) => set('premium')(v ?? '')} min={0} precision={2} hideControls />
         <NumberInput label="Coverage (₹)" value={form.coverage_amount === '' ? undefined : Number(form.coverage_amount)} onChange={(v) => set('coverage_amount')(v ?? '')} min={0} precision={2} hideControls />
+        <div className="min-w-0 sm:col-span-2">
+          <label htmlFor="policy-status" className="mb-1 block text-sm font-medium">Status</label>
+          <select id="policy-status" className="form-select w-full" value={form.status} onChange={set('status')}>
+            {!form.status && <option value="">Not set</option>}
+            {customerStatusOptions(form.status).map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </div>
         <Textarea label="Notes" value={form.notes} onChange={set('notes')} autosize minRows={2} className="sm:col-span-2" />
         {error && <Text size="sm" color="red" className="sm:col-span-2">{error}</Text>}
         <div className="mt-1 flex flex-col-reverse gap-2 sm:col-span-2 sm:flex-row sm:justify-end">
@@ -182,6 +191,7 @@ export default function CustomerPolicies({ customer, editable = false, editPath,
             ['Premium', money(p.premium)],
             ['Coverage', money(p.coverage_amount)],
             ['Renewal', fmtDate(p.renewal_date)],
+            ['Status', p.status && normalizeCustomerStatus(p.status)],
           ].filter(([, v]) => v);
           const isMain = p.id === 'main';
           return (

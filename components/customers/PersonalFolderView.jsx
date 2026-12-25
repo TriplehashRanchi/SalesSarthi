@@ -7,7 +7,8 @@ import {
   ActionIcon, Badge, Button, Checkbox, Loader, Modal, MultiSelect, NumberInput, Tabs, Text, TextInput,
 } from '@mantine/core';
 import { showNotification } from '@mantine/notifications';
-import { IconArrowLeft, IconFilter, IconPencil, IconPlus, IconSearch, IconTrash, IconUserMinus, IconUserPlus } from '@tabler/icons-react';
+import { IconArrowLeft, IconFilter, IconPencil, IconPlus, IconSearch, IconTrash, IconUserCheck, IconUserMinus, IconUserPlus } from '@tabler/icons-react';
+import useAssignSelection from './useAssignSelection';
 import { notifyFoldersChanged } from './customerFolderApi';
 import {
   addRule, addToPersonalFolder, deleteRule, describeRule, fetchKeptOut, fetchPersonalFolder, fetchRuleOptions, letBackIn,
@@ -301,6 +302,8 @@ export default function PersonalFolderView({ folder, isAdmin, folderSelect, onBa
   }, [data.customers, search]);
 
   const count = data.customers.length;
+  // Admin: pick customers here and assign them to staff, like on All Customers.
+  const pick = useAssignSelection({ rows: data.customers, onDone: changed });
 
   return (
     <div className="panel mt-0 max-md:!border-0 max-md:!bg-transparent max-md:!p-0 max-md:!shadow-none dark:max-md:!bg-transparent">
@@ -330,6 +333,17 @@ export default function PersonalFolderView({ folder, isAdmin, folderSelect, onBa
 
         <Tabs.Panel value="customers" pt="sm">
           <TextInput icon={<IconSearch size={16} />} placeholder="Search in this folder" radius="xl" className="mb-2 max-w-sm" value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
+          {isAdmin && !loading && visible.length > 0 && (
+            <div className="flex min-h-[44px] items-center justify-between gap-2 border-b border-gray-200 dark:border-gray-700">
+              <Checkbox label={pick.count ? `${pick.count} selected` : 'Select all'} {...pick.allOf(visible)} />
+              {pick.count > 0 && (
+                <div className="flex gap-2">
+                  <Button size="xs" variant="light" leftIcon={<IconUserCheck size={14} />} onClick={pick.assignSelected}>Assign</Button>
+                  <Button size="xs" variant="default" onClick={pick.clear}>Cancel</Button>
+                </div>
+              )}
+            </div>
+          )}
           {loading ? (
             <div className="flex justify-center py-8"><Loader size="sm" /></div>
           ) : !visible.length ? (
@@ -340,6 +354,11 @@ export default function PersonalFolderView({ folder, isAdmin, folderSelect, onBa
             <div>
               {visible.map((row) => (
                 <div key={row.id} className="flex cursor-pointer items-center gap-3 border-b border-gray-200 py-2.5 last:border-b-0 dark:border-gray-700" onClick={() => openCustomer(row.id)} data-testid={`pf-row-${row.id}`}>
+                  {isAdmin && (
+                    <div className="-my-2.5 py-2.5 pr-1" onClick={(e) => e.stopPropagation()}>
+                      <Checkbox aria-label={`Select ${row.full_name || 'customer'}`} checked={pick.isSelected(row.id)} onChange={() => pick.toggle(row.id)} />
+                    </div>
+                  )}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="truncate font-medium">{row.full_name || `Customer #${row.id}`}</span>
@@ -390,6 +409,7 @@ export default function PersonalFolderView({ folder, isAdmin, folderSelect, onBa
         </Tabs.Panel>
       </Tabs>
 
+      {isAdmin && pick.modal}
       <AddCustomersModal opened={adding} folder={folder} onClose={() => setAdding(false)} onAdded={load} />
       <RuleEditor opened={!!editing} folder={folder} rule={editing && editing !== 'new' ? editing : null} options={options} onClose={() => setEditing(null)} onSaved={load} />
     </div>

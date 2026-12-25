@@ -1,0 +1,33 @@
+/* The AI look of Ask Saarthi AI: a living orb, a moving aurora and text that writes itself. */
+.stage { position: relative; isolation: isolate; background: #070b1f; }
+.aurora { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.aurora i { position: absolute; width: 55%; aspect-ratio: 1; border-radius: 50%; filter: blur(70px); opacity: .45; animation: drift 16s ease-in-out infinite alternate; }
+.aurora i:nth-child(1) { left: -12%; top: -45%; background: #2f6bff; }
+.aurora i:nth-child(2) { right: -8%; top: -30%; background: #8b5cf6; animation-delay: -6s; }
+.aurora i:nth-child(3) { left: 35%; bottom: -75%; background: #06b6d4; animation-delay: -11s; }
+.aurora::after { content: ''; position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,.13) 1px, transparent 1px); background-size: 22px 22px; mask-image: linear-gradient(to bottom, #000, transparent 75%); -webkit-mask-image: linear-gradient(to bottom, #000, transparent 75%); }
+
+.orb { position: relative; flex: none; width: var(--size, 76px); height: var(--size, 76px); }
+.orb i { position: absolute; inset: 0; border-radius: 44% 56% 52% 48% / 50% 46% 54% 50%; background: conic-gradient(from 0deg, #22d3ee, #3b82f6, #a855f7, #ec4899, #22d3ee); animation: spin 7s linear infinite; }
+.orb i:nth-child(1) { filter: blur(14px); opacity: .75; animation-duration: 11s; }
+.orb i:nth-child(3) { inset: 12%; background: radial-gradient(circle at 35% 30%, #fff 0, #bfe9ff 18%, rgba(96,165,250,.35) 45%, rgba(7,11,31,.85) 100%); animation: breathe 3.2s ease-in-out infinite; border-radius: 50%; }
+.busy i:nth-child(1), .busy i:nth-child(2) { animation-duration: 1.8s; }
+
+.caret::after { content: ''; display: inline-block; width: 2px; height: 1em; margin-left: 2px; vertical-align: -2px; background: currentColor; animation: blink 1s steps(1) infinite; }
+
+/* gradient hairline around a card */
+.edge { border: 1px solid transparent; background: linear-gradient(var(--fill, #fff), var(--fill, #fff)) padding-box, linear-gradient(135deg, #38bdf8, #6366f1 45%, #d946ef) border-box; }
+:global(.dark) .edge { --fill: #0e1726; }
+.glow { background: linear-gradient(100deg, #2563eb, #7c3aed 55%, #c026d3); color: #fff; }
+
+.rise { animation: rise .45s ease-out both; }
+
+@keyframes drift { to { transform: translate3d(14%, 18%, 0) scale(1.18); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes breathe { 50% { transform: scale(1.09); } }
+@keyframes blink { 50% { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora i, .orb i, .caret::after, .rise { animation: none; }
+}

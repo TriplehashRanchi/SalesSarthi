@@ -1,6 +1,7 @@
 'use client';
 
 import PlanNameInput from '@/components/plans/PlanNameInput';
+import ExtraPolicies, { AddPolicyButton, incompletePolicy, policiesToSend } from '@/components/customers/ExtraPolicies';
 import { useState, useEffect } from 'react';
 import Swal from 'sweetalert2';
 import ProductLineSelect from '@/components/customers/ProductLineSelect';
@@ -50,9 +51,17 @@ const CustomerForm = ({ customerData, onSubmit, hideTitle = false }) => {
     // Product-specific details (#05) of the customer's own product, per product line.
     product_fields: detailsForRef(customerData?.product_details, 0),
   });
+  // More policies of a new customer ("Add More Policy"). A saved customer's are managed under Products & Policies.
+  const [extraPolicies, setExtraPolicies] = useState([]);
+  const [policyError, setPolicyError] = useState(-1);
   const [folderError, setFolderError] = useState('');
   const [detailsError, setDetailsError] = useState('');
   const { byId: productLines } = useProductFields();
+
+  const changePolicies = (next) => {
+    setExtraPolicies(next);
+    setPolicyError(-1);
+  };
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -72,10 +81,13 @@ const CustomerForm = ({ customerData, onSubmit, hideTitle = false }) => {
       return;
     }
     setDetailsError('');
+    const incomplete = incompletePolicy(extraPolicies);
+    setPolicyError(incomplete);
+    if (incomplete >= 0) return;
     try {
       // onSubmit returns false when it is not done yet (e.g. a duplicate to review) or already showed an error:
       // the form then keeps what was typed and shows nothing.
-      const done = await onSubmit(formData);
+      const done = await onSubmit(customerData ? formData : { ...formData, extra_policies: policiesToSend(extraPolicies) });
       if (done === false) return;
       Swal.fire('Success', 'Customer data processed successfully!', 'success');
       setFormData({
@@ -101,6 +113,7 @@ const CustomerForm = ({ customerData, onSubmit, hideTitle = false }) => {
         personal_folder_ids: [],
         product_fields: {},
       });
+      setExtraPolicies([]);
     } catch (error) {
       console.error('Error submitting form:', error);
       Swal.fire('Error', 'There was an error submitting the form. Please try again later.', 'error');
@@ -304,8 +317,15 @@ const CustomerForm = ({ customerData, onSubmit, hideTitle = false }) => {
           </select>
         </div>
 
-        <div className="col-span-2 lg:col-span-3 flex justify-end order-2 space-x-3 pt-2">
-          <button type="submit" className="btn btn-primary w-full sm:w-auto">
+        {!customerData && extraPolicies.length > 0 && (
+          <div className="order-1 col-span-2 min-w-0 lg:col-span-3">
+            <ExtraPolicies policies={extraPolicies} onChange={changePolicies} errorIndex={policyError} />
+          </div>
+        )}
+
+        <div className="col-span-2 lg:col-span-3 flex items-stretch gap-3 order-2 pt-2">
+          {!customerData && <AddPolicyButton policies={extraPolicies} onChange={changePolicies} className="max-sm:flex-1" />}
+          <button type="submit" className="btn btn-primary ml-auto whitespace-nowrap max-sm:flex-1 max-sm:px-2">
             {customerData ? 'Update Customer' : 'Add Customer'}
           </button>
         </div>

@@ -3,16 +3,17 @@ import useSortStatus from '@/hooks/useSortStatus';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { DataTable } from 'mantine-datatable';
-import { Autocomplete, ActionIcon, Avatar, Button, Loader, Menu, Select, Text, TextInput } from '@mantine/core';
+import { Autocomplete, ActionIcon, Avatar, Button, Checkbox, Loader, Menu, Select, Text, TextInput } from '@mantine/core';
 import { showNotification } from '@mantine/notifications';
 import {
   IconArrowLeft, IconDotsVertical, IconDownload, IconEye, IconFolder, IconFolderMinus, IconPencil, IconPlus, IconSearch, IconUpload,
-  IconSettings, IconFolders,
+  IconSettings, IconFolders, IconUserCheck,
 } from '@tabler/icons-react';
 import CsvCustomersUpload from '@/components/CsvUpload/CsvCustomerUpload';
 import CustomerExportModal from '@/components/customers/CustomerExportModal';
 import CustomerCategoryManager from '@/components/customers/CustomerCategoryManager';
 import ToolbarButton from './ToolbarButton';
+import useAssignSelection from './useAssignSelection';
 import { fetchFolderCustomers, removeFromFolder, saveFolderResponse, useCustomerFolders } from './customerFolderApi';
 import { useFolderList } from './personalFolderApi';
 import FolderLayoutManager from './FolderLayoutManager';
@@ -210,6 +211,10 @@ function FolderCustomerList({ folder, isAdmin, onChanged, onBack }) {
 
   useEffect(() => setPage(1), [search, pageSize, sortStatus]);
 
+  // Admin: pick customers here and assign them to staff, like on All Customers.
+  const pick = useAssignSelection({ rows, onDone: () => { load(); onChanged(); } });
+  const picking = isAdmin && pick.count > 0;
+
   const openCustomer = (id) => router.push(isAdmin ? `/view-customer/${id}` : `/usereditcustomer/${id}`);
   const addCustomer = () => router.push(isAdmin ? '/create-customer' : '/useraddcustomer');
   const onSaved = (id, response) => setRows((prev) => prev.map((r) => (r.id === id ? { ...r, response } : r)));
@@ -256,6 +261,9 @@ function FolderCustomerList({ folder, isAdmin, onChanged, onBack }) {
           </Menu.Item>
           {isAdmin && (
             <>
+              <Menu.Item icon={<IconUserCheck size={16} />} onClick={() => pick.assignOne(row)}>
+                Assign to staff
+              </Menu.Item>
               <Menu.Divider />
               <Menu.Item color="red" icon={<IconFolderMinus size={16} />} onClick={() => remove(row)}>
                 Remove from folder
@@ -288,6 +296,7 @@ function FolderCustomerList({ folder, isAdmin, onChanged, onBack }) {
         />
 
         <div className="ml-auto flex shrink-0 flex-nowrap items-center justify-end gap-2">
+          {picking && <ToolbarButton icon={<IconUserCheck size={16} />} label={`Assign (${pick.count})`} onClick={pick.assignSelected} showFrom="lg" />}
           <CustomerFolderSelect className="w-40 xl:w-52" />
           {isAdmin && <ToolbarButton icon={<IconUpload size={16} />} label="Upload CSV" onClick={() => setCsvOpen(true)} />}
           <ToolbarButton icon={<IconDownload size={16} />} label="Export" onClick={() => setExportOpen(true)} />
@@ -310,6 +319,16 @@ function FolderCustomerList({ folder, isAdmin, onChanged, onBack }) {
           sortStatus={sortStatus}
           onSortStatusChange={onSortStatusChange}
           columns={[
+            ...(isAdmin ? [{
+              accessor: 'select',
+              title: <Checkbox aria-label="Select all on this page" {...pick.allOf(pageRows)} />,
+              width: 48,
+              render: (record) => (
+                <div onClick={(e) => e.stopPropagation()}>
+                  <Checkbox aria-label={`Select ${record.full_name || 'customer'}`} checked={pick.isSelected(record.id)} onChange={() => pick.toggle(record.id)} />
+                </div>
+              ),
+            }] : []),
             {
               accessor: 'full_name',
               title: 'Name',
@@ -333,6 +352,12 @@ function FolderCustomerList({ folder, isAdmin, onChanged, onBack }) {
               title: 'Response',
               render: (record) => <ResponseField row={record} folderId={folder.id} editable={isAdmin} onSaved={onSaved} />,
             },
+            ...(isAdmin ? [{
+              accessor: 'assigned_to_name',
+              title: 'Assigned to',
+              sortable: true,
+              render: (r) => r.assigned_to_name || <Text color="dimmed" size="sm">Not assigned</Text>,
+            }] : []),
             { accessor: 'added_at', title: 'Added', sortable: true, render: (r) => <span className="text-sm text-gray-500">{formatDate(r.added_at)}</span> },
             { accessor: 'actions', title: 'Actions', render: (record) => actionsMenu(record) },
           ]}
@@ -371,6 +396,15 @@ function FolderCustomerList({ folder, isAdmin, onChanged, onBack }) {
           <CustomerFolderSelect size="md" radius="xl" className="w-[44%] max-w-[190px] shrink-0" />
         </div>
 
+        {picking ? (
+        <div className="mb-2 flex items-center justify-between gap-2 px-1 py-2">
+          <Text size="sm" weight={500}>{pick.count} selected</Text>
+          <div className="flex gap-2">
+            <Button size="xs" variant="light" leftIcon={<IconUserCheck size={14} />} onClick={pick.assignSelected}>Assign</Button>
+            <Button size="xs" variant="default" onClick={pick.clear}>Cancel</Button>
+          </div>
+        </div>
+        ) : (
         <div className="mb-2 flex items-center py-2">
           <Button className="flex-1" variant="subtle" color="blue" leftIcon={<IconPlus size={18} />} onClick={addCustomer}>
             Add
@@ -388,6 +422,7 @@ function FolderCustomerList({ folder, isAdmin, onChanged, onBack }) {
             Export
           </Button>
         </div>
+        )}
 
         {loading ? (
           <div className="flex justify-center py-8">
@@ -404,18 +439,23 @@ function FolderCustomerList({ folder, isAdmin, onChanged, onBack }) {
               return (
                 <div
                   key={row.id}
-                  className="flex cursor-pointer items-center gap-3 border-b border-gray-200 py-2.5 last:border-b-0 dark:border-gray-700"
-                  onClick={() => openCustomer(row.id)}
+                  className={`flex cursor-pointer items-center gap-3 border-b border-gray-200 py-2.5 last:border-b-0 dark:border-gray-700 ${isAdmin ? 'select-none' : ''} ${picking && pick.isSelected(row.id) ? 'bg-blue-50 dark:bg-gray-700' : ''}`}
+                  {...(isAdmin ? { style: { WebkitTouchCallout: 'none' }, ...pick.cardProps(row.id, () => openCustomer(row.id)) } : { onClick: () => openCustomer(row.id) })}
                 >
-                  <Avatar color={avatarColor(initial)} variant="light" radius="xl" size="lg">{initial}</Avatar>
+                  {picking ? (
+                    <Checkbox aria-label={`Select ${row.full_name || 'customer'}`} checked={pick.isSelected(row.id)} onChange={() => pick.toggle(row.id)} onClick={(e) => e.stopPropagation()} />
+                  ) : (
+                    <Avatar color={avatarColor(initial)} variant="light" radius="xl" size="lg">{initial}</Avatar>
+                  )}
                   <div className="min-w-0 flex-1">
                     <Text weight={500} lineClamp={1}>{row.full_name}</Text>
                     <Text size="xs" color="dimmed">{row.phone_number}</Text>
+                    {isAdmin && row.assigned_to_name && <Text size="xs" color="dimmed" lineClamp={1}>Assigned to {row.assigned_to_name}</Text>}
                     <div className="mt-0.5">
                       <ResponseField row={row} folderId={folder.id} editable={isAdmin} onSaved={onSaved} />
                     </div>
                   </div>
-                  {actionsMenu(row)}
+                  {!picking && actionsMenu(row)}
                 </div>
               );
             })}
@@ -436,6 +476,7 @@ function FolderCustomerList({ folder, isAdmin, onChanged, onBack }) {
         </ActionIcon>
       </div>
 
+      {isAdmin && pick.modal}
       <CustomerExportModal opened={exportOpen} onClose={() => setExportOpen(false)} defaultFolderIds={[folder.id]} />
 
       {isAdmin && (
